@@ -1,0 +1,336 @@
+import {
+  MIN_LENGTH, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+} from './game.js';
+
+const ROUND_SECONDS = 180;
+const $ = (id) => document.getElementById(id);
+const input = $('word');
+const grid = $('grid');
+
+let dictionary;
+let common;
+let board = Array(16).fill('');
+let allWords = []; // every word on this board
+let found = [];
+let notWords = []; // traceable guesses that aren't in the dictionary
+let hint = null; // the word being hinted at
+let hinted = new Set(); // every word hinted at this round
+let path = [];
+let endsAt = 0;
+let ticker;
+let drag = null;
+let wakeLock = null;
+
+const phase = () => document.body.dataset.phase;
+const setPhase = (name) => { document.body.dataset.phase = name; };
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// ---- Board ----
+
+function drawBoard() {
+  grid.replaceChildren(...board.map((tile) => {
+    const label = tile === 'qu' ? 'Qu' : tile.toUpperCase();
+    return el('div', { className: 'cell' }, el('div', { className: `tile${tile === 'qu' ? ' wide' : ''}` }, label));
+  }));
+}
+
+function showPath(next) {
+  path = next ?? [];
+  [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('lit', path.includes(i)));
+  $('trace').setAttribute('points', path.map((i) => `${(i % 4) * 100 + 50},${Math.floor(i / 4) * 100 + 50}`).join(' '));
+}
+
+function selectTiles(next) {
+  showPath(next);
+  input.value = wordFromPath(board, path);
+}
+
+function showHint(word) {
+  hint = word;
+  const tiles = word ? findPath(board, word) : [];
+  [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('hint', tiles.includes(i)));
+}
+
+// ---- Round ----
+
+function startRound(nextBoard) {
+  board = nextBoard;
+  allWords = solve(board, dictionary);
+  hinted = new Set();
+  found = [];
+  notWords = [];
+  drag = null;
+  drawBoard();
+  showHint(null);
+  selectTiles([]);
+  setPhase('playing');
+  say('');
+  showScore();
+  drawFound();
+  endsAt = Date.now() + ROUND_SECONDS * 1000;
+  clearInterval(ticker);
+  ticker = setInterval(tick, 200);
+  tick();
+  focusInput();
+  keepScreenOn();
+}
+
+function focusInput() {
+  // On a touch screen, focusing would bring up the keyboard over the board.
+  if (matchMedia('(pointer: fine)').matches) input.focus();
+}
+
+// Phones dim the screen when it isn't touched, which happens while you look for words.
+// The browser drops the lock when the page is hidden, so it is requested again on return.
+async function keepScreenOn() {
+  if (phase() !== 'playing' || document.hidden || (wakeLock && !wakeLock.released)) return;
+  try {
+    wakeLock = await navigator.wakeLock?.request('screen');
+    if (phase() !== 'playing') wakeLock?.release();
+  } catch {
+    // Not supported or refused, for example in low-power mode. The game works without it.
+  }
+}
+document.addEventListener('visibilitychange', keepScreenOn);
+
+function giveHint() {
+  const word = pickHint(allWords, { common, found, hinted, current: hint });
+  selectTiles([]);
+  showHint(word);
+  if (word) {
+    hinted.add(word);
+    say(`Hint: these tiles make a ${word.length}-letter word.`);
+  } else {
+    say('No words left. You found them all.', 'good');
+  }
+  focusInput();
+}
+
+function tick() {
+  const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+  $('timer').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('timer').classList.toggle('low', left <= 20);
+  if (left === 0) endRound("Time's up.");
+}
+
+function endRound(text) {
+  clearInterval(ticker);
+  drag = null;
+  showHint(null);
+  selectTiles([]);
+  setPhase('review');
+  wakeLock?.release();
+  $('timer').classList.remove('low');
+  $('timer').textContent = text;
+  say('Select a word to see its path.');
+  drawReview();
+  scrollTo(0, 0);
+}
+
+function say(text, tone = '') {
+  $('message').textContent = text;
+  $('message').className = `message ${tone}`;
+}
+
+function showScore() {
+  const points = totalScore(found);
+  $('score').textContent = points;
+  $('score-unit').textContent = points === 1 ? 'point' : 'points';
+}
+
+function submit() {
+  const word = input.value.trim().toLowerCase();
+  if (phase() !== 'playing' || !word) return;
+  const result = checkWord(word, { board, dictionary, found });
+  const name = word.toUpperCase();
+  if (result === 'ok') {
+    found.push(word);
+    showScore();
+    drawFound();
+    say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
+    if (word === hint) showHint(null);
+    else if (hint && [...findPath(board, hint)].sort().join() === [...path].sort().join()) {
+      say(`${name} counts, but the hint is another word in those tiles.`, 'good');
+    }
+  } else {
+    if (result === 'not-a-word' && !notWords.includes(word)) notWords.push(word);
+    say({
+      short: `Words need at least ${MIN_LENGTH} letters.`,
+      repeat: `You already have ${name}.`,
+      'not-on-board': `${name} can't be traced on this board.`,
+      'not-a-word': `${name} isn't in the word list.`,
+    }[result], 'bad');
+  }
+  selectTiles([]);
+}
+
+// ---- Word lists ----
+
+function drawFound() {
+  $('words').replaceChildren(
+    el('h2', {}, found.length ? `${plural(found.length, 'word')} found` : 'Words you find appear here'),
+    el('div', { className: 'row', style: 'grid-template-columns: 1fr' },
+      el('ul', { className: 'chips' }, ...[...found].reverse().map((w) => el('li', { className: 'plain' }, w)))),
+  );
+}
+
+function wordButton(word) {
+  const button = el('button', { type: 'button' }, word);
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', () => {
+    const wasOn = button.getAttribute('aria-pressed') === 'true';
+    for (const on of $('words').querySelectorAll('[aria-pressed="true"]')) on.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', String(!wasOn));
+    showPath(wasOn ? [] : findPath(board, word));
+    say(wasOn ? 'Select a word to see its path.' : `${word.toUpperCase()}: ${plural(scoreWord(word), 'point')}`);
+  });
+  return button;
+}
+
+function group(title, words) {
+  const lengths = [...new Set(words.map((w) => w.length))].sort((a, b) => b - a);
+  return el('div', { className: 'group' },
+    el('h2', {}, `${title} (${words.length})`),
+    ...lengths.map((n) => el('div', { className: 'row' },
+      el('span', {}, `${n} letters`),
+      el('ul', { className: 'chips' },
+        ...words.filter((w) => w.length === n).map((w) => el('li', {}, wordButton(w)))))));
+}
+
+function drawReview() {
+  const all = allWords;
+  const got = all.filter((w) => found.includes(w));
+  const helped = got.filter((w) => hinted.has(w)).length;
+  const missed = all.filter((w) => !found.includes(w));
+  const missedCommon = missed.filter((w) => common.has(w));
+  const missedRare = missed.filter((w) => !common.has(w));
+  const sections = [
+    el('p', { className: 'summary' },
+      `You found ${got.length} of ${plural(all.length, 'word')} and scored ${totalScore(got)} of ${plural(totalScore(all), 'point')}.${helped ? ` Hints helped with ${helped}.` : ''}`),
+  ];
+  if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
+  if (got.length) sections.push(group('Words you found', got));
+  if (missedRare.length) sections.push(group('Less common words you missed', missedRare));
+  if (notWords.length) {
+    sections.push(el('div', { className: 'group' },
+      el('h2', {}, `Guesses not in the word list (${notWords.length})`),
+      el('div', { className: 'row', style: 'grid-template-columns: 1fr' },
+        el('ul', { className: 'chips' }, ...notWords.map((w) => el('li', { className: 'plain' }, w))))));
+  }
+  $('words').replaceChildren(...sections);
+}
+
+// ---- Typing ----
+
+input.addEventListener('input', () => showPath(findPath(board, input.value.trim().toLowerCase())));
+$('entry').addEventListener('submit', (event) => { event.preventDefault(); submit(); });
+
+// Letters typed while the field isn't focused still go into it.
+document.addEventListener('keydown', (event) => {
+  if (phase() !== 'playing' || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.key === 'Escape') selectTiles([]);
+  if (event.target.closest('input')) return;
+  if (/^[a-z]$/i.test(event.key) || event.key === 'Backspace') input.focus();
+  else if (event.key === 'Enter' && !event.target.closest('button')) submit();
+});
+
+// ---- Dragging and tapping ----
+
+/** The tile under the pointer. While dragging, only its middle counts, so diagonals are easy. */
+function tileAt(event, middleOnly) {
+  const box = grid.getBoundingClientRect();
+  const size = box.width / 4;
+  const x = (event.clientX - box.left) / size;
+  const y = (event.clientY - box.top) / size;
+  if (x < 0 || y < 0 || x >= 4 || y >= 4) return null;
+  if (middleOnly && Math.hypot((x % 1) - 0.5, (y % 1) - 0.5) > 0.4) return null;
+  return Math.floor(y) * 4 + Math.floor(x);
+}
+
+grid.addEventListener('pointerdown', (event) => {
+  if (phase() !== 'playing' || !event.isPrimary || event.button !== 0) return;
+  event.preventDefault(); // keep focus where it is
+  const tile = tileAt(event, false);
+  if (tile === null) return;
+  grid.setPointerCapture(event.pointerId);
+  drag = { start: tile, before: path, moved: false };
+  say('');
+});
+
+grid.addEventListener('pointermove', (event) => {
+  if (!drag) return;
+  // Fast drags skip positions between frames; use every recorded one.
+  const events = event.getCoalescedEvents?.() ?? [];
+  for (const e of events.length ? events : [event]) {
+    const tile = tileAt(e, true);
+    if (tile === null) continue;
+    if (!drag.moved) {
+      if (tile === drag.start || !areAdjacent(tile, drag.start)) continue;
+      drag.moved = true;
+      selectTiles([drag.start, tile]);
+    } else if (tile === path.at(-2)) {
+      selectTiles(path.slice(0, -1)); // dragging back undoes
+    } else if (!path.includes(tile) && areAdjacent(tile, path.at(-1))) {
+      selectTiles([...path, tile]);
+    }
+  }
+});
+
+grid.addEventListener('pointerup', () => {
+  if (!drag) return;
+  const { start, before, moved } = drag;
+  drag = null;
+  if (moved) {
+    if (path.length > 1) submit();
+    else selectTiles([]);
+  } else if (before.length && start === before.at(-1)) {
+    if (before.length > 1) submit(); // tapping the last tile again enters the word
+    else selectTiles([]);
+  } else if (before.includes(start)) {
+    selectTiles(before.slice(0, before.indexOf(start) + 1));
+  } else if (before.length && areAdjacent(start, before.at(-1))) {
+    selectTiles([...before, start]);
+  } else {
+    selectTiles([start]);
+  }
+});
+
+grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
+
+// ---- Buttons and loading ----
+
+$('start').addEventListener('click', () => startRound(rollBoard()));
+$('new').addEventListener('click', () => startRound(rollBoard()));
+$('again').addEventListener('click', () => startRound(board));
+$('hint').addEventListener('click', giveHint);
+$('end').addEventListener('click', () => endRound('Round over'));
+
+async function loadList(name) {
+  const response = await fetch(`words/${name}.txt`);
+  if (!response.ok) throw new Error(`${name}: ${response.status}`);
+  return parseWordList(await response.text());
+}
+
+// The offline copy is skipped during local development, where it would hide changes.
+// Add ?offline to the address to try it there.
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+if (!isLocal || new URLSearchParams(location.search).has('offline')) {
+  navigator.serviceWorker?.register('sw.js').catch(console.error);
+}
+
+drawBoard();
+try {
+  [dictionary, common] = await Promise.all([loadList('enable1'), loadList('common')]);
+  $('start').textContent = 'Start a 3-minute round';
+  $('start').disabled = false;
+  setPhase('ready');
+} catch (error) {
+  console.error(error);
+  $('start').textContent = "Couldn't load the word lists. Reload to try again.";
+}

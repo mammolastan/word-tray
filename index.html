@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Word Tray</title>
+  <meta name="description" content="Practice finding words on a 4x4 board of letter tiles.">
+  <meta name="theme-color" content="#e9eef4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101824" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body data-phase="loading">
+  <main>
+    <section class="play" aria-label="Board">
+      <div class="status">
+        <p class="timer" id="timer" role="timer">3:00</p>
+        <p class="score"><span id="score">0</span> <span id="score-unit">points</span></p>
+      </div>
+
+      <div class="tray" id="tray">
+        <div class="grid" id="grid"></div>
+        <svg class="trace" viewBox="0 0 400 400" aria-hidden="true"><polyline id="trace"></polyline></svg>
+        <div class="cover" id="cover">
+          <button class="primary" id="start" disabled>Loading words…</button>
+        </div>
+      </div>
+
+      <form class="entry" id="entry">
+        <input id="word" aria-label="Word" placeholder="Type or drag a word" autocomplete="off"
+          autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="17">
+        <button>Enter</button>
+      </form>
+      <p class="message" id="message" role="status"></p>
+
+      <div class="actions during"><button id="hint">Hint</button><button id="end">End round</button></div>
+      <div class="actions after">
+        <button class="primary" id="new">New board</button>
+        <button id="again">Replay this board</button>
+      </div>
+    </section>
+
+    <section class="words" id="words" aria-label="Words"></section>
+  </main>
+</body>
+</html>

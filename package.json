@@ -1,0 +1,11 @@
+{
+  "name": "word-tray",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "stamp": "node scripts/stamp.js",
+    "test": "node --test test/"
+  }
+}
