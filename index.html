@@ -17,7 +17,10 @@
   <main>
     <section class="play" aria-label="Board">
       <div class="status">
-        <p class="timer" id="timer" role="timer">3:00</p>
+        <button class="timer" id="timer" disabled>
+          <span id="time">3:00</span>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path class="pause-icon" d="M4 3h4v14H4zM12 3h4v14h-4z"/><path class="play-icon" d="M5 2.5v15l12-7.5z"/></svg>
+        </button>
         <p class="score"><span id="score">0</span> <span id="score-unit">points</span></p>
       </div>
 

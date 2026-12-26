@@ -17,6 +17,8 @@ let hint = null; // the word being hinted at
 let hinted = new Set(); // every word hinted at this round
 let path = [];
 let endsAt = 0;
+let pausedWith = null; // milliseconds left while paused, otherwise null
+let flashes = []; // tile animations still running
 let ticker;
 let drag = null;
 let wakeLock = null;
@@ -42,6 +44,7 @@ function drawBoard() {
 
 function showPath(next) {
   path = next ?? [];
+  if (path.length) stopFlashes(); // a new word matters more than the last one's result
   [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('lit', path.includes(i)));
   $('trace').setAttribute('points', path.map((i) => `${(i % 4) * 100 + 50},${Math.floor(i / 4) * 100 + 50}`).join(' '));
 }
@@ -57,6 +60,51 @@ function showHint(word) {
   [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('hint', tiles.includes(i)));
 }
 
+// ---- Board cues ----
+// Each message about a word has a matching cue on the board.
+
+const FLASH = { good: '#7fdca4', bad: '#ff9d94', repeat: '#a9c8f0', hint: '#ffd23f' };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+function stopFlashes() {
+  flashes.forEach((flash) => flash.cancel());
+  flashes = [];
+}
+
+function flashTiles(tiles, tone) {
+  stopFlashes();
+  flashes = tiles.map((i) => grid.children[i].firstChild.animate(
+    [{ background: FLASH[tone] }, { background: FLASH[tone], offset: 0.5 }, {}],
+    { duration: 700 },
+  ));
+}
+
+function shakeBoard() {
+  if (calm.matches) return;
+  $('tray').animate({ transform: [0, -6, 6, -4, 4, 0].map((x) => `translateX(${x}px)`) }, { duration: 300 });
+}
+
+/** Floats a short label up from the word's last tile, or from the middle of the board. */
+function showBubble(text, tone, tiles) {
+  $('tray').querySelector('.bubble')?.remove();
+  const last = tiles.at(-1);
+  const at = (n) => `${3 + (94 * (n + 0.5)) / 4}%`;
+  const bubble = el('div', { className: `bubble ${tone}` }, text);
+  bubble.setAttribute('aria-hidden', 'true'); // the message area already announces it
+  // Points sit over the last tile. Longer labels stay centred so they can't run off the screen.
+  bubble.style.left = tone === 'good' && last !== undefined ? at(last % 4) : '50%';
+  bubble.style.top = last === undefined ? '50%' : at(Math.floor(last / 4));
+  $('tray').append(bubble);
+  // It starts above the tile, where a finger doesn't cover it.
+  const lift = (y, scale) => `translate(-50%, ${calm.matches ? -110 : y}%) scale(${calm.matches ? 1 : scale})`;
+  bubble.animate([
+    { opacity: 0, transform: lift(-60, 0.6) },
+    { opacity: 1, transform: lift(-110, 1.1), offset: 0.15 },
+    { opacity: 1, transform: lift(-120, 1), offset: 0.7 },
+    { opacity: 0, transform: lift(-170, 1) },
+  ], { duration: 1100, easing: 'ease-out', fill: 'forwards' }).onfinish = () => bubble.remove();
+}
+
 // ---- Round ----
 
 function startRound(nextBoard) {
@@ -70,6 +118,8 @@ function startRound(nextBoard) {
   showHint(null);
   selectTiles([]);
   setPhase('playing');
+  pausedWith = null;
+  $('timer').disabled = false;
   say('');
   showScore();
   drawFound();
@@ -84,6 +134,20 @@ function startRound(nextBoard) {
 function focusInput() {
   // On a touch screen, focusing would bring up the keyboard over the board.
   if (matchMedia('(pointer: fine)').matches) input.focus();
+}
+
+function togglePause() {
+  if (phase() !== 'playing') return;
+  if (pausedWith === null) {
+    pausedWith = endsAt - Date.now();
+    say('Timer paused. You can keep finding words.');
+  } else {
+    endsAt = Date.now() + pausedWith;
+    pausedWith = null;
+    say('Timer running.');
+  }
+  tick();
+  focusInput();
 }
 
 // Phones dim the screen when it isn't touched, which happens while you look for words.
@@ -105,16 +169,22 @@ function giveHint() {
   showHint(word);
   if (word) {
     hinted.add(word);
+    flashTiles(findPath(board, word), 'hint');
     say(`Hint: these tiles make a ${word.length}-letter word.`);
   } else {
+    showBubble('All found!', 'good', []);
     say('No words left. You found them all.', 'good');
   }
   focusInput();
 }
 
 function tick() {
-  const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
-  $('timer').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  const paused = pausedWith !== null;
+  const left = Math.max(0, Math.ceil((pausedWith ?? endsAt - Date.now()) / 1000));
+  const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  $('time').textContent = time;
+  $('timer').setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} timer, ${time} left`);
+  $('timer').classList.toggle('paused', paused);
   $('timer').classList.toggle('low', left <= 20);
   if (left === 0) endRound("Time's up.");
 }
@@ -126,8 +196,10 @@ function endRound(text) {
   selectTiles([]);
   setPhase('review');
   wakeLock?.release();
-  $('timer').classList.remove('low');
-  $('timer').textContent = text;
+  $('timer').classList.remove('low', 'paused');
+  $('timer').disabled = true;
+  $('timer').removeAttribute('aria-label');
+  $('time').textContent = text;
   say('Select a word to see its path.');
   drawReview();
   scrollTo(0, 0);
@@ -149,6 +221,7 @@ function submit() {
   if (phase() !== 'playing' || !word) return;
   const result = checkWord(word, { board, dictionary, found });
   const name = word.toUpperCase();
+  const tiles = path;
   if (result === 'ok') {
     found.push(word);
     showScore();
@@ -158,6 +231,7 @@ function submit() {
     else if (hint && [...findPath(board, hint)].sort().join() === [...path].sort().join()) {
       say(`${name} counts, but the hint is another word in those tiles.`, 'good');
     }
+    showBubble(`+${scoreWord(word)}`, 'good', tiles);
   } else {
     if (result === 'not-a-word' && !notWords.includes(word)) notWords.push(word);
     say({
@@ -166,8 +240,12 @@ function submit() {
       'not-on-board': `${name} can't be traced on this board.`,
       'not-a-word': `${name} isn't in the word list.`,
     }[result], 'bad');
+    const label = { short: 'Too short', repeat: 'Already found', 'not-on-board': 'Not on the board', 'not-a-word': 'Not a word' };
+    showBubble(label[result], result === 'repeat' ? 'repeat' : 'bad', tiles);
+    if (result !== 'repeat') shakeBoard();
   }
   selectTiles([]);
+  flashTiles(tiles, { ok: 'good', repeat: 'repeat' }[result] ?? 'bad');
 }
 
 // ---- Word lists ----
@@ -308,6 +386,7 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
 $('again').addEventListener('click', () => startRound(board));
+$('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', giveHint);
 $('end').addEventListener('click', () => endRound('Round over'));
 
