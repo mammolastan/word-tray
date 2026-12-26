@@ -79,11 +79,6 @@ function flashTiles(tiles, tone) {
   ));
 }
 
-function shakeBoard() {
-  if (calm.matches) return;
-  $('tray').animate({ transform: [0, -6, 6, -4, 4, 0].map((x) => `translateX(${x}px)`) }, { duration: 300 });
-}
-
 /** Floats a short label up from the word's last tile, or from the middle of the board. */
 function showBubble(text, tone, tiles) {
   $('tray').querySelector('.bubble')?.remove();
@@ -242,7 +237,6 @@ function submit() {
     }[result], 'bad');
     const label = { short: 'Too short', repeat: 'Already found', 'not-on-board': 'Not on the board', 'not-a-word': 'Not a word' };
     showBubble(label[result], result === 'repeat' ? 'repeat' : 'bad', tiles);
-    if (result !== 'repeat') shakeBoard();
   }
   selectTiles([]);
   flashTiles(tiles, { ok: 'good', repeat: 'repeat' }[result] ?? 'bad');
