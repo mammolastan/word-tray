@@ -118,6 +118,9 @@ main {
 }
 .bubble.good { background: #14703f; font-size: 2rem; }
 .bubble.bad { background: #b3261e; }
+.trace path { fill: none; stroke: #fff; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; }
+/* Wider in the review, to make room for the arrows. */
+[data-phase="review"] .trace polyline { stroke-width: 18; opacity: .6; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; }
 
 button, .button {

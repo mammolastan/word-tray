@@ -1,5 +1,5 @@
 // The Progress page, the line shown after a round, and saving history in this browser.
-import { $, el, plural } from './dom.js';
+import { $, el, plural, svg } from './dom.js';
 import { WINDOW, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
 
 const KEY = 'word-tray-history';
@@ -73,13 +73,6 @@ export function recordRound(round) {
 }
 
 // ---- Progress page ----
-
-function svg(tag, attributes = {}, ...children) {
-  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
-  node.append(...children);
-  return node;
-}
 
 function headline(s) {
   const now = percent(s.recent);

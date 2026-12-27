@@ -1,7 +1,7 @@
 import {
   MIN_LENGTH, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from './game.js';
-import { $, el, plural } from './dom.js';
+import { $, el, plural, svg } from './dom.js';
 import { makeRound } from './progress.js';
 import { recordRound, setUpProgress } from './progress-view.js';
 
@@ -44,7 +44,39 @@ function showPath(next) {
   path = next ?? [];
   if (path.length) stopFlashes(); // a new word matters more than the last one's result
   [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('lit', path.includes(i)));
-  $('trace').setAttribute('points', path.map((i) => `${(i % 4) * 100 + 50},${Math.floor(i / 4) * 100 + 50}`).join(' '));
+  $('trace').setAttribute('points', path.map((i) => tileCenter(i).join()).join(' '));
+  $('arrows').replaceChildren();
+}
+
+const tileCenter = (i) => [(i % 4) * 100 + 50, Math.floor(i / 4) * 100 + 50];
+
+/** Shows which way the current path runs, with arrows drifting along it from first tile to last. */
+function showDirection() {
+  const points = path.map(tileCenter);
+  const steps = points.slice(1).map(([x, y], i) => [x - points[i][0], y - points[i][1]]);
+  const arrow = (...children) => svg('path', { d: 'M-4,-6 L3,0 L-4,6' }, ...children);
+  if (calm.matches) {
+    // One still arrow in the middle of each line.
+    $('arrows').replaceChildren(...steps.map(([dx, dy], i) => {
+      const node = arrow();
+      const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+      node.setAttribute('transform', `translate(${points[i][0] + dx / 2} ${points[i][1] + dy / 2}) rotate(${angle})`);
+      return node;
+    }));
+    return;
+  }
+  // Each arrow moves up to where the next one started, then repeats, so the band never jumps.
+  const length = steps.reduce((sum, [dx, dy]) => sum + Math.hypot(dx, dy), 0);
+  const count = Math.round(length / 33);
+  const timing = { dur: '1.8s', repeatCount: 'indefinite' };
+  $('arrows').replaceChildren(...Array.from({ length: count }, (_, i) => {
+    const node = arrow(svg('animateMotion', {
+      ...timing, path: `M${points.join(' L')}`, rotate: 'auto', calcMode: 'linear', keyTimes: '0;1', keyPoints: `${i / count};${(i + 1) / count}`,
+    }));
+    if (i === 0) node.append(svg('animate', { ...timing, attributeName: 'opacity', values: '0;1' }));
+    if (i === count - 1) node.append(svg('animate', { ...timing, attributeName: 'opacity', values: '1;0' }));
+    return node;
+  }));
 }
 
 function selectTiles(next) {
@@ -264,6 +296,7 @@ function wordButton(word) {
     for (const on of $('words').querySelectorAll('[aria-pressed="true"]')) on.setAttribute('aria-pressed', 'false');
     button.setAttribute('aria-pressed', String(!wasOn));
     showPath(wasOn ? [] : findPath(board, word));
+    if (!wasOn) showDirection();
     say(wasOn ? 'Select a word to see its path.' : `${word.toUpperCase()}: ${plural(scoreWord(word), 'point')}`);
   });
   return button;
