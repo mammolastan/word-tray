@@ -88,8 +88,8 @@ function showPath(next) {
 const tileCenter = (i) => [(i % cols) * 100 + 50, Math.floor(i / cols) * 100 + 50];
 
 // In the review, a path blends from the first color at its start to the second at its end.
-const PATH_START = [122, 31, 209]; // violet
-const PATH_END = [226, 87, 30]; // orange
+const PATH_START = [0, 168, 240]; // bright blue
+const PATH_END = [227, 0, 27]; // red
 const pathColor = (t) => `rgb(${PATH_START.map((from, i) => Math.round(from + (PATH_END[i] - from) * t)).join()})`;
 
 /** Shows which way the current path runs: its color blends from start to end, and arrows drift along it. */
