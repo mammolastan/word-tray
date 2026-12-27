@@ -15,6 +15,7 @@
   --good: #14703f;
   --bad: #b3261e;
   --data: #1d5fa8;
+  --bad-mark: #b3261e;
   font-family: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", Quicksand, Nunito, system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark) {
@@ -64,11 +65,13 @@ main {
 .score { font-size: 1.125rem; color: var(--soft); }
 .score span:first-child { font-size: 1.5rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-/* The board. Tiles and trace share the same 400-unit square: each cell is 100. */
-.tray { position: relative; aspect-ratio: 1; padding: 3%; border-radius: 1.25rem; background: var(--tray); }
+/* The board. Tiles and trace fill the same stage, where each cell is 100 trace units.
+   app.js sets --cols and --rows; only boards from screenshots differ from 4 by 4. */
+.tray { --cols: 4; --rows: 4; position: relative; padding: 3%; border-radius: 1.25rem; background: var(--tray); }
+.stage { position: relative; aspect-ratio: var(--cols) / var(--rows); }
 .grid {
   display: grid;
-  grid-template: repeat(4, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr));
+  grid-template: repeat(var(--rows), minmax(0, 1fr)) / repeat(var(--cols), minmax(0, 1fr));
   height: 100%;
   touch-action: none;
   user-select: none;
@@ -84,16 +87,31 @@ main {
   background: var(--tile);
   box-shadow: 0 .2em 0 var(--tile-edge), 0 0 0 .12em var(--well);
   color: var(--tile-ink);
-  font-size: 12.5cqw;
+  font-size: calc(50cqw / var(--cols));
   font-weight: 700;
   line-height: 1;
 }
 [data-phase="playing"] .tile { cursor: pointer; }
-.tile.wide { font-size: 10cqw; }
+.tile.wide { font-size: calc(40cqw / var(--cols)); }
+/* Tiles read from a screenshot are text fields, so a wrong letter can be corrected. */
+input.tile {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-family: inherit;
+  text-align: center;
+  text-transform: uppercase;
+  cursor: text;
+}
+input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well); }
+.tile.unsure { outline: .09em dashed var(--bad-mark); outline-offset: -.13em; }
 /* A hint marks which tiles to use, but not their order. */
 .tile.hint { background: #ffeeb8; outline: .07em dashed var(--trace); outline-offset: -.13em; }
 .tile.lit { background: var(--lit); }
-.trace { position: absolute; inset: 3%; width: 94%; height: 94%; pointer-events: none; }
+.trace { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .trace polyline {
   fill: none;
   stroke: var(--trace);
@@ -120,7 +138,7 @@ main {
 .bubble.bad { background: #b3261e; }
 .trace path { fill: var(--trace); stroke: #fff; stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 /* Thin in the review, so the arrows stand out from it. */
-[data-phase="review"] .trace polyline { stroke-width: 4; opacity: .8; }
+[data-phase]:is([data-phase="review"], [data-phase="scan"]) .trace polyline { stroke-width: 4; opacity: .8; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; }
 
 button, .button {
@@ -160,13 +178,14 @@ button:disabled { cursor: default; opacity: .8; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 [data-phase="loading"] :is(.entry, .actions, .score),
-[data-phase="ready"] :is(.entry, .during, .after, .score),
-[data-phase="playing"] :is(.cover, .before, .after),
-[data-phase="review"] :is(.cover, .entry, .before, .during) { display: none; }
+[data-phase="ready"] :is(.entry, .during, .after, .scanned, .score),
+[data-phase="playing"] :is(.cover, .before, .after, .scanned),
+[data-phase="review"] :is(.cover, .entry, .before, .during, .scanned),
+[data-phase="scan"] :is(.cover, .entry, .before, .during, .after, .score) { display: none; }
 
 .words h2 { font-size: 1.25rem; line-height: 1.25; }
 .words .summary { font-size: 1.125rem; margin-bottom: .5rem; }
-.words .result { margin-bottom: 1.75rem; }
+.words :is(.result, .scan-summary) { margin-bottom: 1.75rem; }
 .group { margin-bottom: 2rem; }
 .row { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem; padding-top: .75rem; }
 .row > span { color: var(--soft); padding-top: .25rem; font-size: .9375rem; }
@@ -239,9 +258,10 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
   .entry { margin-top: .75rem; }
   .message { margin: .375rem 0; }
   /* In review the board stays in view, smaller, so a word's path can be seen from the list. */
-  [data-phase="review"] .play { position: sticky; top: 0; z-index: 1; background: var(--page); padding: .75rem 0; margin-top: -.75rem; }
-  [data-phase="review"] .tray { width: min(60%, 38vh); margin-inline: auto; }
-  [data-phase="review"] .status { margin-bottom: .5rem; }
-  [data-phase="review"] .timer { font-size: 1.25rem; }
-  [data-phase="review"] .actions { justify-content: center; }
+  :is([data-phase="review"], [data-phase="scan"]) .play { position: sticky; top: 0; z-index: 1; background: var(--page); padding: .75rem 0; margin-top: -.75rem; }
+  :is([data-phase="review"], [data-phase="scan"]) .tray { width: min(60%, 38vh); margin-inline: auto; }
+  :is([data-phase="review"], [data-phase="scan"]) .status { margin-bottom: .5rem; }
+  :is([data-phase="review"], [data-phase="scan"]) .timer { font-size: 1.25rem; }
+  :is([data-phase="review"], [data-phase="scan"]) .actions { justify-content: center; }
+  [data-phase="scan"] .tray { width: min(72%, 38vh); }
 }

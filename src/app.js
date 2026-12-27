@@ -1,9 +1,11 @@
 import {
-  MIN_LENGTH, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { makeRound } from './progress.js';
 import { recordRound, setUpProgress } from './progress-view.js';
+import { LETTERS } from './letters.js';
+import { readBoard, unpackPattern } from './scan.js';
 
 const ROUND_SECONDS = 180;
 const input = $('word');
@@ -11,7 +13,9 @@ const grid = $('grid');
 
 let dictionary;
 let common;
-let board = Array(16).fill('');
+let board = Array(SIZE * SIZE).fill('');
+let cols = SIZE;
+let unsure = []; // tiles of a screenshot whose letter may be wrong
 let allWords = []; // every word on this board
 let found = [];
 let notWords = []; // traceable guesses that aren't in the dictionary
@@ -33,11 +37,42 @@ const setPhase = (name) => { document.body.dataset.phase = name; };
 
 // ---- Board ----
 
+const pathOf = (word) => findPath(board, word, cols);
+
 function drawBoard() {
-  grid.replaceChildren(...board.map((tile) => {
-    const label = tile === 'qu' ? 'Qu' : tile.toUpperCase();
-    return el('div', { className: 'cell' }, el('div', { className: `tile${tile === 'qu' ? ' wide' : ''}` }, label));
+  const rows = board.length / cols;
+  $('tray').style.setProperty('--cols', cols);
+  $('tray').style.setProperty('--rows', rows);
+  $('lines').setAttribute('viewBox', `0 0 ${cols * 100} ${rows * 100}`);
+  grid.replaceChildren(...board.map((tile, i) => {
+    const className = `tile${tile.length > 1 ? ' wide' : ''}`;
+    if (phase() === 'scan') return el('div', { className: 'cell' }, letterField(i, className));
+    return el('div', { className: 'cell' }, el('div', { className }, tile === 'qu' ? 'Qu' : tile.toUpperCase()));
   }));
+}
+
+/** A tile read from a screenshot. Typing in it corrects the letter. */
+function letterField(i, className) {
+  const field = el('input', {
+    className: `${className}${unsure.includes(i) ? ' unsure' : ''}${board[i] ? '' : ' empty'}`,
+    value: board[i], maxLength: 3, autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, enterKeyHint: 'done',
+  });
+  field.setAttribute('aria-label', `Letter in row ${Math.floor(i / cols) + 1}, column ${(i % cols) + 1}`);
+  field.addEventListener('focus', () => field.select());
+  field.addEventListener('keydown', (event) => { if (event.key === 'Enter') field.blur(); });
+  field.addEventListener('change', () => {
+    const text = field.value.toLowerCase().replace(/[^a-z]/g, '');
+    board[i] = text === 'q' ? 'qu' : text;
+    unsure = unsure.filter((n) => n !== i);
+    // Wait until the next field has the focus, so redrawing can hand it back.
+    setTimeout(() => {
+      if (phase() !== 'scan') return;
+      const next = [...grid.querySelectorAll('input')].indexOf(document.activeElement);
+      solveScan();
+      if (next >= 0) grid.children[next].firstChild.focus();
+    });
+  });
+  return field;
 }
 
 function showPath(next) {
@@ -48,7 +83,7 @@ function showPath(next) {
   $('arrows').replaceChildren();
 }
 
-const tileCenter = (i) => [(i % 4) * 100 + 50, Math.floor(i / 4) * 100 + 50];
+const tileCenter = (i) => [(i % cols) * 100 + 50, Math.floor(i / cols) * 100 + 50];
 
 /** Shows which way the current path runs, with arrows drifting along it from first tile to last. */
 function showDirection() {
@@ -134,6 +169,7 @@ function showBubble(text, tone, tiles) {
 
 function startRound(nextBoard, isReplay = false) {
   board = nextBoard;
+  cols = SIZE;
   replay = isReplay;
   everPaused = false;
   allWords = solve(board, dictionary);
@@ -141,10 +177,10 @@ function startRound(nextBoard, isReplay = false) {
   found = [];
   notWords = [];
   drag = null;
+  setPhase('playing');
   drawBoard();
   showHint(null);
   selectTiles([]);
-  setPhase('playing');
   pausedWith = null;
   $('timer').disabled = false;
   say('');
@@ -295,7 +331,7 @@ function wordButton(word) {
     const wasOn = button.getAttribute('aria-pressed') === 'true';
     for (const on of $('words').querySelectorAll('[aria-pressed="true"]')) on.setAttribute('aria-pressed', 'false');
     button.setAttribute('aria-pressed', String(!wasOn));
-    showPath(wasOn ? [] : findPath(board, word));
+    showPath(wasOn ? [] : pathOf(word));
     if (!wasOn) showDirection();
     say(wasOn ? 'Select a word to see its path.' : `${word.toUpperCase()}: ${plural(scoreWord(word), 'point')}`);
   });
@@ -334,6 +370,74 @@ function drawReview(progressLine) {
         el('ul', { className: 'chips' }, ...notWords.map((w) => el('li', { className: 'plain' }, w))))));
   }
   $('words').replaceChildren(...sections);
+}
+
+// ---- Screenshots ----
+
+const LONGEST_SIDE = 2000; // larger pictures are shrunk first, to keep reading quick
+let patterns;
+
+async function readScreenshot(file) {
+  const picture = await createImageBitmap(file);
+  const scale = Math.min(1, LONGEST_SIDE / Math.max(picture.width, picture.height));
+  const canvas = el('canvas', { width: Math.round(picture.width * scale), height: Math.round(picture.height * scale) });
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+  picture.close();
+  patterns ??= Object.fromEntries(Object.entries(LETTERS).map(([letter, text]) => [letter, unpackPattern(text)]));
+  return readBoard(context.getImageData(0, 0, canvas.width, canvas.height), patterns);
+}
+
+async function openScreenshot() {
+  const file = $('shot').files[0];
+  $('shot').value = ''; // so the same picture can be chosen again
+  if (!file) return;
+  say('Reading the screenshot…');
+  await new Promise((done) => { setTimeout(done, 50); }); // let the message appear first
+  let scan;
+  try {
+    scan = await readScreenshot(file);
+  } catch (error) {
+    console.error(error);
+    say("That file couldn't be opened as a picture.", 'bad');
+    return;
+  }
+  if (!scan) {
+    say("No board found in that picture. It needs to show the whole grid, straight on.", 'bad');
+    return;
+  }
+  ({ cols, unsure } = scan);
+  board = scan.tiles;
+  setPhase('scan');
+  $('time').textContent = 'Screenshot';
+  solveScan();
+  scrollTo(0, 0);
+}
+
+function solveScan() {
+  drawBoard();
+  showPath([]);
+  allWords = solve(board, dictionary, cols);
+  say(unsure.length ? 'Check the outlined letters. Tap a letter to correct it.' : 'Select a word to see its path. Tap a letter to correct it.');
+  const everyday = allWords.filter((w) => common.has(w));
+  const others = allWords.filter((w) => !common.has(w));
+  $('words').replaceChildren(
+    el('p', { className: 'summary scan-summary' },
+      `This board has ${plural(allWords.length, 'word')}, worth ${plural(totalScore(allWords), 'point')}.`),
+    ...(everyday.length ? [group('Everyday words', everyday)] : []),
+    ...(others.length ? [group('Less common words', others)] : []));
+}
+
+function closeScan() {
+  board = Array(SIZE * SIZE).fill('');
+  cols = SIZE;
+  setPhase('ready');
+  $('time').textContent = '3:00';
+  say('');
+  drawBoard();
+  showPath([]);
+  $('words').replaceChildren();
 }
 
 // ---- Typing ----
@@ -418,6 +522,10 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
 $('again').addEventListener('click', () => startRound(board, true));
+$('scan').addEventListener('click', () => $('shot').click());
+$('rescan').addEventListener('click', () => $('shot').click());
+$('shot').addEventListener('change', openScreenshot);
+$('done').addEventListener('click', closeScan);
 $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', giveHint);
 $('end').addEventListener('click', () => endRound('Round over', false));

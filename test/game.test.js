@@ -120,6 +120,16 @@ test('the solver finds exactly the words an independent solver finds', () => {
   assert.ok(total > 500);
 });
 
+test('boards of other shapes are solved, and gaps are never used', () => {
+  // 2 rows of 5, with a gap in the middle of the top row
+  const wide = ['c', 'a', '', 't', 's', 'o', 'r', 'e', 'n', 'd'];
+  assert.deepEqual(findPath(wide, 'care', 5), [0, 1, 6, 7]);
+  assert.equal(findPath(wide, 'cat', 5), null); // the gap keeps a and t apart
+  assert.equal(findPath(wide, 'so', 5), null); // end of one row, start of the next
+  assert.ok(solve(wide, dictionary, 5).includes('trend') === (findPath(wide, 'trend', 5) !== null));
+  assert.ok(solve(wide, dictionary, 5).includes('care'));
+});
+
 test('the solver lists longest words first', () => {
   const lengths = solve(board, dictionary).map((w) => w.length);
   assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));

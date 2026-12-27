@@ -1,5 +1,7 @@
 // Game rules, with no browser code, so they can be tested in Node.
-// A board is an array of 16 lowercase tiles, row by row; the Qu tile is 'qu'.
+// A board is an array of lowercase tiles, row by row; the Qu tile is 'qu'. Rolled boards are 4x4.
+// Boards read from a screenshot can be other sizes, so some functions take the number of columns,
+// and an empty string marks a gap where there is no tile.
 // A path is an array of tile indexes.
 
 export const SIZE = 4;
@@ -25,25 +27,33 @@ export function rollBoard(random = Math.random) {
   });
 }
 
-export function areAdjacent(a, b) {
-  const rows = Math.abs(Math.floor(a / SIZE) - Math.floor(b / SIZE));
-  const cols = Math.abs((a % SIZE) - (b % SIZE));
-  return a !== b && rows <= 1 && cols <= 1;
+export function areAdjacent(a, b, cols = SIZE) {
+  const down = Math.abs(Math.floor(a / cols) - Math.floor(b / cols));
+  const across = Math.abs((a % cols) - (b % cols));
+  return a !== b && down <= 1 && across <= 1;
 }
 
-const NEIGHBORS = Array.from({ length: SIZE * SIZE }, (_, a) =>
-  Array.from({ length: SIZE * SIZE }, (_, b) => b).filter((b) => areAdjacent(a, b)),
-);
+const neighborLists = new Map(); // worked out once for each board shape
+
+function neighborsOf(count, cols) {
+  const key = `${count}/${cols}`;
+  if (!neighborLists.has(key)) {
+    const tiles = Array.from({ length: count }, (_, i) => i);
+    neighborLists.set(key, tiles.map((a) => tiles.filter((b) => areAdjacent(a, b, cols))));
+  }
+  return neighborLists.get(key);
+}
 
 /** Returns the first path that spells the word, or null if it can't be traced. */
-export function findPath(board, word) {
+export function findPath(board, word, cols = SIZE) {
   if (!word) return null;
+  const neighbors = neighborsOf(board.length, cols);
   const path = [];
   const visit = (tile, at) => {
-    if (path.includes(tile) || !word.startsWith(board[tile], at)) return false;
+    if (!board[tile] || path.includes(tile) || !word.startsWith(board[tile], at)) return false;
     path.push(tile);
     const next = at + board[tile].length;
-    if (next === word.length || NEIGHBORS[tile].some((n) => visit(n, next))) return true;
+    if (next === word.length || neighbors[tile].some((n) => visit(n, next))) return true;
     path.pop();
     return false;
   };
@@ -74,7 +84,7 @@ export function checkWord(word, { board, dictionary, found }) {
 }
 
 /** Every dictionary word on the board, longest first, then alphabetical. */
-export function solve(board, dictionary) {
+export function solve(board, dictionary, cols = SIZE) {
   const letters = new Set(board.join(''));
   const words = [];
   for (const word of dictionary) {
@@ -82,7 +92,7 @@ export function solve(board, dictionary) {
     // Cheap test first: most words use a letter the board doesn't have.
     let possible = true;
     for (let i = 0; i < word.length && possible; i++) possible = letters.has(word[i]);
-    if (possible && findPath(board, word)) words.push(word);
+    if (possible && findPath(board, word, cols)) words.push(word);
   }
   return words.sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
 }

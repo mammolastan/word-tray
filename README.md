@@ -17,6 +17,11 @@ with results by word length and the words you keep missing. Only full rounds on 
 without hints or pausing, count. Each player's history stays in their own browser; there are
 no accounts, and nothing is sent anywhere. Backups can be saved and restored as a file.
 
+Solve a screenshot reads the board from a picture of a word game and lists its words. The
+picture is read on the device and never uploaded. It handles grids of 2 to 10 rows and columns
+of equal square tiles, and works best with letters similar to Montserrat. Letters can be
+corrected by tapping them.
+
 ## Working on it
 
     npm start        # then open http://localhost:4173
@@ -31,10 +36,17 @@ A test fails if it was forgotten. An update shows the second time the game is op
 
 - `src/game.js`: rules, scoring, word checking, hints and the solver
 - `src/app.js`: the game page
+- `src/scan.js`: finds the board in a picture and reads its letters
+- `src/letters.js`: the letter patterns it compares with
 - `src/progress.js`: what counts as progress, and the backup format
 - `src/progress-view.js`: the Progress page and saving in the browser
 - `sw.js`: the offline copy
 - `server.js`: serves the files on this computer only
+
+## Letter patterns
+
+`src/letters.js` was drawn from Montserrat SemiBold, copyright the Montserrat Project Authors
+(https://github.com/JulietaUla/Montserrat), under the SIL Open Font License 1.1.
 
 ## Word lists
 
