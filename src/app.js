@@ -81,20 +81,42 @@ function showPath(next) {
   if (path.length) stopFlashes(); // a new word matters more than the last one's result
   [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('lit', path.includes(i)));
   $('trace').setAttribute('points', path.map((i) => tileCenter(i).join()).join(' '));
+  $('shades').replaceChildren();
   $('arrows').replaceChildren();
 }
 
 const tileCenter = (i) => [(i % cols) * 100 + 50, Math.floor(i / cols) * 100 + 50];
 
-/** Shows which way the current path runs, with arrows drifting along it from first tile to last. */
+// In the review, a path blends from the first color at its start to the second at its end.
+const PATH_START = [122, 31, 209]; // violet
+const PATH_END = [226, 87, 30]; // orange
+const pathColor = (t) => `rgb(${PATH_START.map((from, i) => Math.round(from + (PATH_END[i] - from) * t)).join()})`;
+
+/** Shows which way the current path runs: its color blends from start to end, and arrows drift along it. */
 function showDirection() {
   const points = path.map(tileCenter);
   const steps = points.slice(1).map(([x, y], i) => [x - points[i][0], y - points[i][1]]);
-  const arrow = (...children) => svg('path', { d: 'M-7,-9 L9,0 L-7,9 L-3,0 Z' }, ...children);
+  const lengths = steps.map(([dx, dy]) => Math.hypot(dx, dy));
+  const length = lengths.reduce((a, b) => a + b, 0);
+  const reached = [0]; // how far along the path each tile is, from 0 to 1
+  for (const l of lengths) reached.push(reached.at(-1) + l / length);
+
+  // Each line gets its own stretch of the blend, so the color follows the path round corners.
+  $('shades').replaceChildren(...steps.flatMap((_, i) => {
+    const [[x1, y1], [x2, y2]] = [points[i], points[i + 1]];
+    return [
+      svg('linearGradient', { id: `shade-${i}`, gradientUnits: 'userSpaceOnUse', x1, y1, x2, y2 },
+        svg('stop', { offset: 0, 'stop-color': pathColor(reached[i]) }),
+        svg('stop', { offset: 1, 'stop-color': pathColor(reached[i + 1]) })),
+      svg('line', { x1, y1, x2, y2, stroke: `url(#shade-${i})` }),
+    ];
+  }));
+
+  const arrow = (t, ...children) => svg('path', { d: 'M-7,-9 L9,0 L-7,9 L-3,0 Z', fill: pathColor(t) }, ...children);
   if (calm.matches) {
     // One still arrow in the middle of each line.
     $('arrows').replaceChildren(...steps.map(([dx, dy], i) => {
-      const node = arrow();
+      const node = arrow((reached[i] + reached[i + 1]) / 2);
       const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
       node.setAttribute('transform', `translate(${points[i][0] + dx / 2} ${points[i][1] + dy / 2}) rotate(${angle})`);
       return node;
@@ -102,13 +124,12 @@ function showDirection() {
     return;
   }
   // Each arrow moves up to where the next one started, then repeats, so the band never jumps.
-  const length = steps.reduce((sum, [dx, dy]) => sum + Math.hypot(dx, dy), 0);
   const count = Math.round(length / 45);
   const timing = { dur: '2.4s', repeatCount: 'indefinite' };
   $('arrows').replaceChildren(...Array.from({ length: count }, (_, i) => {
-    const node = arrow(svg('animateMotion', {
+    const node = arrow(i / count, svg('animateMotion', {
       ...timing, path: `M${points.join(' L')}`, rotate: 'auto', calcMode: 'linear', keyTimes: '0;1', keyPoints: `${i / count};${(i + 1) / count}`,
-    }));
+    }), svg('animate', { ...timing, attributeName: 'fill', values: `${pathColor(i / count)};${pathColor((i + 1) / count)}` }));
     if (i === 0) node.append(svg('animate', { ...timing, attributeName: 'opacity', values: '0;1' }));
     if (i === count - 1) node.append(svg('animate', { ...timing, attributeName: 'opacity', values: '1;0' }));
     return node;
