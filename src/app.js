@@ -54,7 +54,7 @@ const tileCenter = (i) => [(i % 4) * 100 + 50, Math.floor(i / 4) * 100 + 50];
 function showDirection() {
   const points = path.map(tileCenter);
   const steps = points.slice(1).map(([x, y], i) => [x - points[i][0], y - points[i][1]]);
-  const arrow = (...children) => svg('path', { d: 'M-4,-6 L3,0 L-4,6' }, ...children);
+  const arrow = (...children) => svg('path', { d: 'M-7,-9 L9,0 L-7,9 L-3,0 Z' }, ...children);
   if (calm.matches) {
     // One still arrow in the middle of each line.
     $('arrows').replaceChildren(...steps.map(([dx, dy], i) => {
@@ -67,8 +67,8 @@ function showDirection() {
   }
   // Each arrow moves up to where the next one started, then repeats, so the band never jumps.
   const length = steps.reduce((sum, [dx, dy]) => sum + Math.hypot(dx, dy), 0);
-  const count = Math.round(length / 33);
-  const timing = { dur: '1.8s', repeatCount: 'indefinite' };
+  const count = Math.round(length / 45);
+  const timing = { dur: '2.4s', repeatCount: 'indefinite' };
   $('arrows').replaceChildren(...Array.from({ length: count }, (_, i) => {
     const node = arrow(svg('animateMotion', {
       ...timing, path: `M${points.join(' L')}`, rotate: 'auto', calcMode: 'linear', keyTimes: '0;1', keyPoints: `${i / count};${(i + 1) / count}`,
