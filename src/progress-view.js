@@ -1,10 +1,11 @@
 // The Progress page, the line shown after a round, and saving history in this browser.
 import { $, el, plural, svg } from './dom.js';
-import { WINDOW, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
+import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
 
 const KEY = 'word-tray-history';
 const CHART_ROUNDS = 60; // the most recent rounds the chart has room for
 const percent = (share) => `${Math.round(share * 100)}%`;
+const rate = (n) => String(Math.round(n * 10) / 10); // 9, 8.3
 const day = (at) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 // ---- Storage ----
@@ -68,7 +69,10 @@ export function recordRound(round) {
     saveHistory(loadHistory().filter((r) => r.at !== round.at));
     line.textContent = 'This round was removed from your progress.';
   });
-  line.append(strong, context, ' ', remove);
+  const pace = averagePace([round]);
+  const usual = averagePace(before);
+  const speed = ` ${rate(pace.perMinute)} words a minute: ${pace.byMinute.join(', then ')}.${usual ? ` Your average was ${rate(usual.perMinute)}.` : ''}`;
+  line.append(strong, context, speed, ' ', remove);
   return line;
 }
 
@@ -89,6 +93,33 @@ function headline(s) {
   }
   box.append(el('p', { className: 'change' }, change));
   return box;
+}
+
+function paceSection(s) {
+  const section = el('section', {}, el('h2', {}, 'Pace'));
+  if (!s.pace) {
+    section.append(el('p', { className: 'soft' }, 'Your words per minute will show here after your next counted round.'));
+    return section;
+  }
+  const { pace, previousPace: was } = s;
+  const change = was ? ` It was ${rate(was.perMinute)} in the ${was.rounds} rounds before that.` : '';
+  const fastest = Math.max(1, ...pace.byMinute);
+  section.append(
+    el('p', {}, el('strong', { className: 'speed' }, rate(pace.perMinute)), ' words a minute, ',
+      pace.rounds === 1 ? 'in 1 round.' : `over your last ${pace.rounds} rounds.`, change),
+    ...pace.byMinute.map((n, m) => barRow(`Minute ${m + 1}`, n / fastest, rate(n), was && rate(was.byMinute[m]))),
+    el('p', { className: 'soft after' }, 'Boards with more words make a fast pace easier.'));
+  return section;
+}
+
+/** A labelled bar with its value, and the earlier value if there is one. */
+function barRow(label, fraction, value, was) {
+  const fill = el('span', { className: 'fill' });
+  fill.style.width = `${fraction * 100}%`;
+  return el('div', { className: 'length' },
+    el('span', {}, label),
+    el('span', { className: 'track' }, fill),
+    el('span', { className: 'value' }, el('strong', {}, value), was === null ? '' : ` was ${was}`));
 }
 
 function trendChart(all, width) {
@@ -160,10 +191,11 @@ function trendChart(all, width) {
 
 function trendSection(s, width) {
   const table = el('table', {},
-    el('thead', {}, el('tr', {}, ...['Round', 'Date', 'Found', 'Average'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('thead', {}, el('tr', {}, ...['Round', 'Date', 'Found', 'Average', 'A minute'].map((h) => el('th', { scope: 'col' }, h)))),
     el('tbody', {}, ...s.trend.map((t, i) => el('tr', {},
       el('td', {}, String(i + 1)), el('td', {}, day(t.at)),
-      el('td', {}, `${percent(t.share)} (${t.got} of ${t.total})`), el('td', {}, percent(t.average)))).reverse()));
+      el('td', {}, `${percent(t.share)} (${t.got} of ${t.total})`), el('td', {}, percent(t.average)),
+      el('td', {}, t.perMinute === null ? '–' : rate(t.perMinute)))).reverse()));
   return el('section', {},
     el('h2', {}, 'Round by round'),
     el('p', { className: 'key' },
@@ -175,14 +207,8 @@ function trendSection(s, width) {
 function lengthSection(s) {
   return el('section', {},
     el('h2', {}, 'By word length'),
-    ...s.byLength.filter((l) => l.recent !== null).map((l) => {
-      const fill = el('span', { className: 'fill' });
-      fill.style.width = `${l.recent * 100}%`;
-      return el('div', { className: 'length' },
-        el('span', {}, `${l.group} letters`),
-        el('span', { className: 'track' }, fill),
-        el('span', { className: 'value' }, el('strong', {}, percent(l.recent)), l.previous === null ? '' : ` was ${percent(l.previous)}`));
-    }));
+    ...s.byLength.filter((l) => l.recent !== null).map((l) =>
+      barRow(`${l.group} letters`, l.recent, percent(l.recent), l.previous === null ? null : percent(l.previous))));
 }
 
 function missedSection(s) {
@@ -257,7 +283,7 @@ export function drawProgress() {
     body.push(el('p', { className: 'intro' },
       'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'));
   } else {
-    body.push(headline(s));
+    body.push(headline(s), paceSection(s));
     if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
     body.push(lengthSection(s));
   }

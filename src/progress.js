@@ -5,15 +5,18 @@
 
 export const WINDOW = 10; // rounds in each average
 const MIN_TO_COMPARE = 5; // fewer earlier rounds than this say too little to compare with
-const LEARN_AFTER_MS = 180_000; // a round given up sooner says nothing about the words it missed
+const MINUTES = 3; // in a round
+const LEARN_AFTER_MS = MINUTES * 60_000; // a round given up sooner says nothing about the words it missed
 export const LENGTHS = ['3', '4', '5', '6+'];
 
 /**
  * The record kept for a round, or null if no words were found (most likely nobody was playing).
  * `practice` lists why it doesn't count towards the trend; it is empty for a counted round.
  * `got` and `missed` hold everyday words only. A word found with a hint is still one to learn.
+ * `pace` is how many words of any kind were found in each minute. Only counted rounds have it, and
+ * rounds saved before it was added don't.
  */
-export function makeRound({ at, elapsed, words, found, hinted, common, finished, paused, replay }) {
+export function makeRound({ at, elapsed, words, found, foundTimes, hinted, common, finished, paused, replay }) {
   if (!found.length) return null;
   const practice = [];
   if (replay) practice.push('replay');
@@ -28,7 +31,25 @@ export function makeRound({ at, elapsed, words, found, hinted, common, finished,
     practice,
     got: everyday.filter(unaided),
     missed: everyday.filter((w) => !unaided(w)),
+    ...(practice.length ? {} : { pace: countByMinute(foundTimes) }),
   };
+}
+
+function countByMinute(times) {
+  const counts = Array(MINUTES).fill(0);
+  // A word found as the timer runs out still belongs to the last minute.
+  for (const ms of times) counts[Math.min(MINUTES - 1, Math.floor(ms / 60_000))]++;
+  return counts;
+}
+
+const sum = (numbers) => numbers.reduce((a, b) => a + b, 0);
+
+/** Average words found per minute, overall and in each minute, or null if no round has a pace. */
+export function averagePace(rounds) {
+  const paces = rounds.map((r) => r.pace).filter(Boolean);
+  if (!paces.length) return null;
+  const byMinute = Array.from({ length: MINUTES }, (_, m) => sum(paces.map((p) => p[m])) / paces.length);
+  return { rounds: paces.length, perMinute: sum(byMinute) / MINUTES, byMinute };
 }
 
 export const isCounted = (round) => round.practice.length === 0 && round.got.length + round.missed.length > 0;
@@ -52,6 +73,8 @@ export function summarize(history) {
   const recent = counted.slice(-WINDOW);
   const before = counted.slice(-2 * WINDOW, -WINDOW);
   const previous = before.length >= MIN_TO_COMPARE ? before : [];
+  const paced = counted.filter((round) => round.pace);
+  const pacedBefore = paced.slice(-2 * WINDOW, -WINDOW);
   return {
     counted: counted.length,
     practice: history.length - counted.length,
@@ -61,6 +84,8 @@ export function summarize(history) {
     roundsToCompare: Math.max(0, WINDOW + MIN_TO_COMPARE - counted.length),
     recent: shareFound(recent),
     previous: shareFound(previous),
+    pace: averagePace(paced.slice(-WINDOW)),
+    previousPace: pacedBefore.length >= MIN_TO_COMPARE ? averagePace(pacedBefore) : null,
     byLength: LENGTHS.map((group) => {
       const keep = (w) => lengthGroup(w) === group;
       return { group, recent: shareFound(recent, keep), previous: shareFound(previous, keep) };
@@ -70,6 +95,7 @@ export function summarize(history) {
       got: round.got.length,
       total: round.got.length + round.missed.length,
       share: shareFound([round]),
+      perMinute: averagePace([round])?.perMinute ?? null,
       average: shareFound(counted.slice(Math.max(0, i + 1 - WINDOW), i + 1)),
     })),
     missedWords: missedWords(history),
@@ -101,7 +127,10 @@ const REASONS = ['replay', 'ended', 'paused', 'hint'];
 function readRound(raw) {
   const ok = raw && Number.isFinite(raw.at) && raw.at > 0 && Array.isArray(raw.practice)
     && raw.practice.every((r) => REASONS.includes(r)) && isWordArray(raw.got) && isWordArray(raw.missed);
-  return ok ? { at: raw.at, practice: raw.practice, got: raw.got, missed: raw.missed } : null;
+  if (!ok) return null;
+  const round = { at: raw.at, practice: raw.practice, got: raw.got, missed: raw.missed };
+  const paceOk = Array.isArray(raw.pace) && raw.pace.length === MINUTES && raw.pace.every((n) => Number.isInteger(n) && n >= 0);
+  return paceOk ? { ...round, pace: raw.pace } : round;
 }
 
 export const serialize = (history) => JSON.stringify({ app: 'word-tray', version: 1, rounds: history });

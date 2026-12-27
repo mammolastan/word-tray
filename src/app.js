@@ -18,6 +18,7 @@ let cols = SIZE;
 let unsure = []; // tiles of a screenshot whose letter may be wrong
 let allWords = []; // every word on this board
 let found = [];
+let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
 let hinted = new Set(); // every word hinted at this round
@@ -175,6 +176,7 @@ function startRound(nextBoard, isReplay = false) {
   allWords = solve(board, dictionary);
   hinted = new Set();
   found = [];
+  foundTimes = [];
   notWords = [];
   drag = null;
   setPhase('playing');
@@ -267,7 +269,7 @@ function endRound(text, finished) {
   $('time').textContent = text;
   say('Select a word to see its path.');
   drawReview(recordRound(makeRound({
-    at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, hinted, common, finished, paused: everPaused, replay,
+    at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, foundTimes, hinted, common, finished, paused: everPaused, replay,
   })));
   scrollTo(0, 0);
 }
@@ -281,6 +283,11 @@ function showScore() {
   const points = totalScore(found);
   $('score').textContent = points;
   $('score-unit').textContent = points === 1 ? 'point' : 'points';
+  const everyday = (words) => words.filter((w) => common.has(w)).length;
+  const line = (count, total, name) => el('span', {}, el('strong', {}, `${count}/${total}`), ` ${name}`);
+  $('tally').replaceChildren(
+    line(everyday(found), everyday(allWords), 'everyday'), ' ',
+    line(found.length, allWords.length, 'in all'));
 }
 
 function submit() {
@@ -291,6 +298,7 @@ function submit() {
   const tiles = path;
   if (result === 'ok') {
     found.push(word);
+    foundTimes.push(Date.now() - startedAt);
     showScore();
     drawFound();
     say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
@@ -326,6 +334,7 @@ function drawFound() {
 
 function wordButton(word) {
   const button = el('button', { type: 'button' }, word);
+  if (!found.includes(word)) button.dataset.missed = '';
   button.setAttribute('aria-pressed', 'false');
   button.addEventListener('click', () => {
     const wasOn = button.getAttribute('aria-pressed') === 'true';
@@ -336,6 +345,23 @@ function wordButton(word) {
     say(wasOn ? 'Select a word to see its path.' : `${word.toUpperCase()}: ${plural(scoreWord(word), 'point')}`);
   });
   return button;
+}
+
+/** Selects the next missed word after the selected one, going back to the first at the end. */
+function showNextMissed() {
+  const buttons = [...$('words').querySelectorAll('[aria-pressed]')];
+  const current = buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
+  const missed = (b) => 'missed' in b.dataset;
+  const next = buttons.slice(current + 1).find(missed) ?? buttons.find(missed);
+  if (!next) return;
+  if (next !== buttons[current]) next.click();
+  // Keep it in view. On a phone the board covers the top of the list.
+  const box = next.getBoundingClientRect();
+  const play = document.querySelector('.play').getBoundingClientRect();
+  const covered = play.right > box.left ? Math.max(0, play.bottom) : 0;
+  if (box.top < covered + 8 || box.bottom > innerHeight - 8) {
+    scrollBy({ top: box.top - covered - 48, behavior: calm.matches ? 'auto' : 'smooth' });
+  }
 }
 
 function group(title, words) {
@@ -355,6 +381,7 @@ function drawReview(progressLine) {
   const missed = all.filter((w) => !found.includes(w));
   const missedCommon = missed.filter((w) => common.has(w));
   const missedRare = missed.filter((w) => !common.has(w));
+  $('next').hidden = !missed.length;
   const sections = [
     el('p', { className: 'summary' },
       `You found ${got.length} of ${plural(all.length, 'word')} and scored ${totalScore(got)} of ${plural(totalScore(all), 'point')}.${helped ? ` Hints helped with ${helped}.` : ''}`),
@@ -521,6 +548,7 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
+$('next').addEventListener('click', showNextMissed);
 $('again').addEventListener('click', () => startRound(board, true));
 $('scan').addEventListener('click', () => $('shot').click());
 $('rescan').addEventListener('click', () => $('shot').click());

@@ -83,18 +83,19 @@ export function checkWord(word, { board, dictionary, found }) {
   return 'ok';
 }
 
-/** Every dictionary word on the board, longest first, then alphabetical. */
+/** Every dictionary word on the board: longest first, then by starting tile, then alphabetical. */
 export function solve(board, dictionary, cols = SIZE) {
   const letters = new Set(board.join(''));
-  const words = [];
+  const starts = new Map(); // word -> the tile its path starts on
   for (const word of dictionary) {
     if (word.length < MIN_LENGTH) continue;
     // Cheap test first: most words use a letter the board doesn't have.
     let possible = true;
     for (let i = 0; i < word.length && possible; i++) possible = letters.has(word[i]);
-    if (possible && findPath(board, word, cols)) words.push(word);
+    const path = possible && findPath(board, word, cols);
+    if (path) starts.set(word, path[0]);
   }
-  return words.sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
+  return [...starts.keys()].sort((a, b) => b.length - a.length || starts.get(a) - starts.get(b) || (a < b ? -1 : 1));
 }
 
 /**

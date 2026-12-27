@@ -130,6 +130,16 @@ test('boards of other shapes are solved, and gaps are never used', () => {
   assert.ok(solve(wide, dictionary, 5).includes('care'));
 });
 
+test('words of the same length are in order of their starting tile, then alphabetical', () => {
+  const words = solve(board, dictionary);
+  const key = (w) => [findPath(board, w)[0], w];
+  for (let i = 1; i < words.length; i++) {
+    if (words[i].length !== words[i - 1].length) continue;
+    const [[startA, a], [startB, b]] = [key(words[i - 1]), key(words[i])];
+    assert.ok(startA < startB || (startA === startB && a < b), `${a} before ${b}`);
+  }
+});
+
 test('the solver lists longest words first', () => {
   const lengths = solve(board, dictionary).map((w) => w.length);
   assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));

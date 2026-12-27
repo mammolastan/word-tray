@@ -9,12 +9,15 @@ to install it. After the first visit it also works offline.
 - Hint highlights the tiles of a word you haven't found, everyday words first. Working out
   the word is up to you. Press it again for a different one.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
-- After 3 minutes, or when you end the round, every word on the board is listed.
-  Select one to see its path.
+- A small tally shows how many everyday words, and words in all, you have found.
+- After 3 minutes, or when you end the round, every word on the board is listed, longest
+  first and then by starting tile. Select one to see its path, or use Next to go through the
+  words you missed.
 
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,
-without hints or pausing, count. Each player's history stays in their own browser; there are
+without hints or pausing, count. It also shows pace: words of any kind found per minute, and
+in each minute of the round. Each player's history stays in their own browser; there are
 no accounts, and nothing is sent anywhere. Backups can be saved and restored as a file.
 
 Solve a screenshot reads the board from a picture of a word game and lists its words. The

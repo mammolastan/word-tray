@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize,
+  averagePace, isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize,
 } from '../src/progress.js';
 
 const common = new Set(['cat', 'rate', 'crate', 'traces']);
 const full = {
-  at: 1000, elapsed: 180_000, words: ['traces', 'crate', 'rate', 'cat', 'tace'], found: ['cat', 'tace'],
+  at: 1000, elapsed: 180_000, words: ['traces', 'crate', 'rate', 'cat', 'tace'], found: ['cat', 'tace'], foundTimes: [5_000, 70_000],
   hinted: new Set(), common, finished: true, paused: false, replay: false,
 };
 const round = (at, got, missed, practice = []) => ({ at, practice, got, missed });
@@ -14,7 +14,7 @@ const many = (n, got, missed, from = 1) => Array.from({ length: n }, (_, i) => r
 
 test('a full round counts, and only everyday words are measured', () => {
   const r = makeRound(full);
-  assert.deepEqual(r, { at: 1000, practice: [], got: ['cat'], missed: ['traces', 'crate', 'rate'] });
+  assert.deepEqual(r, { at: 1000, practice: [], got: ['cat'], missed: ['traces', 'crate', 'rate'], pace: [1, 1, 0] });
   assert.ok(isCounted(r));
   assert.equal(shareFound([r]), 0.25);
 });
@@ -90,6 +90,45 @@ test('missed words need two misses and are sorted by how often', () => {
     { word: 'rate', got: 0, missed: 3 },
     { word: 'crate', got: 1, missed: 2 },
   ]);
+});
+
+test('each word is counted in the minute it was found', () => {
+  const pace = (foundTimes) => makeRound({ ...full, foundTimes }).pace;
+  assert.deepEqual(pace([0, 59_999, 60_000, 119_999, 120_000, 179_999]), [2, 2, 2]);
+  assert.deepEqual(pace([180_000, 180_150]), [0, 0, 2]); // as the timer ran out
+});
+
+test('practice rounds have no pace', () => {
+  for (const change of [{ paused: true }, { replay: true }, { finished: false }, { hinted: new Set(['rate']) }]) {
+    assert.ok(!('pace' in makeRound({ ...full, ...change })));
+  }
+});
+
+const paced = (n, pace, from) => many(n, ['cat'], ['rate'], from).map((r) => ({ ...r, pace }));
+
+test('pace is averaged over the last 10 rounds that have it', () => {
+  const s = summarize([...many(12, ['cat'], []), ...paced(10, [12, 9, 6], 100), ...paced(10, [6, 6, 0], 200), ...many(3, ['cat'], [], 300)]);
+  assert.deepEqual(s.pace, { rounds: 10, perMinute: 4, byMinute: [6, 6, 0] });
+  assert.deepEqual(s.previousPace, { rounds: 10, perMinute: 9, byMinute: [12, 9, 6] });
+  assert.equal(s.trend[0].perMinute, null);
+  assert.equal(s.trend[12].perMinute, 9);
+});
+
+test('rounds without pace still count, and pace is only compared with 5 or more', () => {
+  const old = summarize(many(20, ['cat'], []));
+  assert.equal(old.pace, null);
+  assert.equal(old.recent, 1);
+  assert.equal(summarize(paced(14, [1, 1, 1], 1)).previousPace, null);
+  assert.equal(summarize(paced(15, [1, 1, 1], 1)).previousPace.rounds, 5);
+  assert.equal(averagePace([]), null);
+});
+
+test('backups keep pace, and a damaged pace does not lose the round', () => {
+  const good = paced(1, [3, 2, 1], 1);
+  assert.deepEqual(parseHistory(serialize(good)), good);
+  for (const pace of [[1, 2], [1, 2, -1], [1, 2, 'x'], 'fast', null]) {
+    assert.deepEqual(parseHistory(serialize([{ ...good[0], pace }])), [round(1, ['cat'], ['rate'])]);
+  }
 });
 
 test('backups survive a round trip and merge without duplicates', () => {
