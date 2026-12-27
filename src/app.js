@@ -1,9 +1,11 @@
 import {
   MIN_LENGTH, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from './game.js';
+import { $, el, plural } from './dom.js';
+import { makeRound } from './progress.js';
+import { recordRound, setUpProgress } from './progress-view.js';
 
 const ROUND_SECONDS = 180;
-const $ = (id) => document.getElementById(id);
 const input = $('word');
 const grid = $('grid');
 
@@ -16,7 +18,10 @@ let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
 let hinted = new Set(); // every word hinted at this round
 let path = [];
+let startedAt = 0;
 let endsAt = 0;
+let everPaused = false; // whether this round was paused at any point
+let replay = false;
 let pausedWith = null; // milliseconds left while paused, otherwise null
 let flashes = []; // tile animations still running
 let ticker;
@@ -25,13 +30,6 @@ let wakeLock = null;
 
 const phase = () => document.body.dataset.phase;
 const setPhase = (name) => { document.body.dataset.phase = name; };
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
 
 // ---- Board ----
 
@@ -102,8 +100,10 @@ function showBubble(text, tone, tiles) {
 
 // ---- Round ----
 
-function startRound(nextBoard) {
+function startRound(nextBoard, isReplay = false) {
   board = nextBoard;
+  replay = isReplay;
+  everPaused = false;
   allWords = solve(board, dictionary);
   hinted = new Set();
   found = [];
@@ -118,7 +118,8 @@ function startRound(nextBoard) {
   say('');
   showScore();
   drawFound();
-  endsAt = Date.now() + ROUND_SECONDS * 1000;
+  startedAt = Date.now();
+  endsAt = startedAt + ROUND_SECONDS * 1000;
   clearInterval(ticker);
   ticker = setInterval(tick, 200);
   tick();
@@ -135,6 +136,7 @@ function togglePause() {
   if (phase() !== 'playing') return;
   if (pausedWith === null) {
     pausedWith = endsAt - Date.now();
+    everPaused = true;
     say('Timer paused. You can keep finding words.');
   } else {
     endsAt = Date.now() + pausedWith;
@@ -181,10 +183,10 @@ function tick() {
   $('timer').setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} timer, ${time} left`);
   $('timer').classList.toggle('paused', paused);
   $('timer').classList.toggle('low', left <= 20);
-  if (left === 0) endRound("Time's up.");
+  if (left === 0) endRound("Time's up.", true);
 }
 
-function endRound(text) {
+function endRound(text, finished) {
   clearInterval(ticker);
   drag = null;
   showHint(null);
@@ -196,7 +198,9 @@ function endRound(text) {
   $('timer').removeAttribute('aria-label');
   $('time').textContent = text;
   say('Select a word to see its path.');
-  drawReview();
+  drawReview(recordRound(makeRound({
+    at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, hinted, common, finished, paused: everPaused, replay,
+  })));
   scrollTo(0, 0);
 }
 
@@ -275,7 +279,7 @@ function group(title, words) {
         ...words.filter((w) => w.length === n).map((w) => el('li', {}, wordButton(w)))))));
 }
 
-function drawReview() {
+function drawReview(progressLine) {
   const all = allWords;
   const got = all.filter((w) => found.includes(w));
   const helped = got.filter((w) => hinted.has(w)).length;
@@ -285,6 +289,7 @@ function drawReview() {
   const sections = [
     el('p', { className: 'summary' },
       `You found ${got.length} of ${plural(all.length, 'word')} and scored ${totalScore(got)} of ${plural(totalScore(all), 'point')}.${helped ? ` Hints helped with ${helped}.` : ''}`),
+    progressLine,
   ];
   if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
   if (got.length) sections.push(group('Words you found', got));
@@ -379,10 +384,10 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
-$('again').addEventListener('click', () => startRound(board));
+$('again').addEventListener('click', () => startRound(board, true));
 $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', giveHint);
-$('end').addEventListener('click', () => endRound('Round over'));
+$('end').addEventListener('click', () => endRound('Round over', false));
 
 async function loadList(name) {
   const response = await fetch(`words/${name}.txt`);
@@ -397,6 +402,7 @@ if (!isLocal || new URLSearchParams(location.search).has('offline')) {
   navigator.serviceWorker?.register('sw.js').catch(console.error);
 }
 
+setUpProgress();
 drawBoard();
 try {
   [dictionary, common] = await Promise.all([loadList('enable1'), loadList('common')]);

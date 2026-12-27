@@ -1,0 +1,299 @@
+// The Progress page, the line shown after a round, and saving history in this browser.
+import { $, el, plural } from './dom.js';
+import { WINDOW, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
+
+const KEY = 'word-tray-history';
+const CHART_ROUNDS = 60; // the most recent rounds the chart has room for
+const percent = (share) => `${Math.round(share * 100)}%`;
+const day = (at) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+// ---- Storage ----
+
+export function loadHistory() {
+  try {
+    const text = localStorage.getItem(KEY);
+    return text ? parseHistory(text) : [];
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
+function saveHistory(history) {
+  try {
+    localStorage.setItem(KEY, serialize(history));
+    return true;
+  } catch (error) {
+    console.error(error); // storage is full or blocked, for example in private browsing
+    return false;
+  }
+}
+
+// ---- After a round ----
+
+const REASON_TEXT = {
+  replay: 'you had played this board before',
+  ended: 'you ended it early',
+  paused: 'you paused the timer',
+  hint: 'you used a hint',
+};
+
+/** Saves a round from makeRound and returns the line that says how it went. */
+export function recordRound(round) {
+  const line = el('p', { className: 'result' });
+  if (!round) return line;
+  const earlier = loadHistory();
+  if (!saveHistory(mergeHistory(earlier, [round]))) {
+    line.textContent = "This round couldn't be saved to your progress, because this browser isn't allowing storage.";
+    return line;
+  }
+  // Ask the browser not to clear the history when it runs short of space.
+  navigator.storage?.persist?.().catch(() => {});
+
+  if (!isCounted(round)) {
+    const reasons = round.practice.map((r) => REASON_TEXT[r]);
+    line.textContent = reasons.length
+      ? `Practice round, not in your trend: ${new Intl.ListFormat('en').format(reasons)}.`
+      : 'Not in your trend: this board had no everyday words.';
+    return line;
+  }
+
+  const before = earlier.filter(isCounted).slice(-WINDOW);
+  const strong = el('strong', {}, `${percent(shareFound([round]))} of everyday words found.`);
+  const context = before.length
+    ? ` ${before.length === 1 ? 'Your round' : `Your average over the ${before.length} rounds`} before this was ${percent(shareFound(before))}.`
+    : ' This is your first counted round.';
+  const remove = el('button', { type: 'button', className: 'quiet' }, "Don't count this round");
+  remove.addEventListener('click', () => {
+    saveHistory(loadHistory().filter((r) => r.at !== round.at));
+    line.textContent = 'This round was removed from your progress.';
+  });
+  line.append(strong, context, ' ', remove);
+  return line;
+}
+
+// ---- Progress page ----
+
+function svg(tag, attributes = {}, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+function headline(s) {
+  const now = percent(s.recent);
+  const box = el('div', { className: 'headline' },
+    el('p', { className: 'figure' }, now),
+    el('p', {}, `of everyday words found, ${s.recentRounds === 1 ? 'in your first counted round' : `over your last ${s.recentRounds} counted rounds`}`));
+  let change;
+  if (s.previous === null) {
+    change = `Play ${s.roundsToCompare} more counted ${s.roundsToCompare === 1 ? 'round' : 'rounds'} to see how you're changing.`;
+  } else {
+    const was = percent(s.previous);
+    const way = was === now ? 'The same as' : s.recent > s.previous ? 'Up from' : 'Down from';
+    change = `${way} ${was} in the ${s.previousRounds} rounds before that.`;
+  }
+  box.append(el('p', { className: 'change' }, change));
+  return box;
+}
+
+function trendChart(all, width) {
+  const trend = all.slice(-CHART_ROUNDS);
+  const height = 220;
+  const box = { left: 40, right: width - 12, top: 12, bottom: height - 26 };
+  const highest = Math.max(...trend.map((t) => Math.max(t.share, t.average)));
+  const max = [0.2, 0.4, 0.6, 0.8, 1].find((m) => highest <= m);
+  const x = (i) => box.left + 8 + ((box.right - box.left - 16) * i) / (trend.length - 1);
+  const y = (share) => box.bottom - ((box.bottom - box.top) * share) / max;
+  const text = (value, attributes) => svg('text', attributes, value);
+  const chart = svg('svg', {
+    width, height, role: 'img', tabindex: 0,
+    'aria-label': `Share of everyday words found per round. The running average went from ${percent(trend[0].average)} to ${percent(trend.at(-1).average)}. The table below has every value.`,
+  });
+  for (const share of [0, max / 2, max]) {
+    chart.append(
+      svg('line', { class: 'gridline', x1: box.left, x2: box.right, y1: y(share), y2: y(share) }),
+      text(percent(share), { x: box.left - 8, y: y(share) + 4, 'text-anchor': 'end' }));
+  }
+  const first = all.length - trend.length + 1;
+  chart.append(
+    text(`Round ${first}`, { x: box.left, y: height - 6 }),
+    text(`Round ${all.length}`, { x: box.right, y: height - 6, 'text-anchor': 'end' }),
+    ...trend.map((t, i) => svg('circle', { class: 'dot', cx: x(i), cy: y(t.share), r: 4 })),
+    svg('polyline', { class: 'average', points: trend.map((t, i) => `${x(i)},${y(t.average)}`).join(' ') }));
+
+  // Pointing at the chart, or using the arrow keys, reads out the nearest round.
+  const hair = svg('line', { class: 'hair', y1: box.top, y2: box.bottom });
+  const mark = svg('circle', { class: 'mark', r: 5 });
+  const tip = el('div', { className: 'tip' });
+  tip.setAttribute('role', 'status');
+  const frame = el('div', { className: 'chart' }, chart, tip);
+  let at = trend.length - 1;
+  const hide = () => { hair.remove(); mark.remove(); tip.hidden = true; };
+  const show = (i) => {
+    at = Math.min(trend.length - 1, Math.max(0, i));
+    const t = trend[at];
+    hair.setAttribute('x1', x(at));
+    hair.setAttribute('x2', x(at));
+    mark.setAttribute('cx', x(at));
+    mark.setAttribute('cy', y(t.share));
+    chart.append(hair, mark);
+    tip.replaceChildren(
+      el('strong', {}, percent(t.share)), ` (${t.got} of ${t.total})`, el('br'),
+      `Average ${percent(t.average)}`, el('br'), `Round ${first + at}, ${day(t.at)}`);
+    tip.hidden = false;
+    const half = tip.offsetWidth / 2;
+    tip.style.left = `${Math.min(width - half, Math.max(half, x(at)))}px`;
+  };
+  hide();
+  const nearest = (event) => {
+    const across = event.clientX - chart.getBoundingClientRect().left - x(0);
+    show(Math.round((across / (x(1) - x(0)))));
+  };
+  chart.addEventListener('pointermove', nearest);
+  chart.addEventListener('pointerdown', nearest);
+  chart.addEventListener('pointerleave', (event) => { if (event.pointerType === 'mouse') hide(); });
+  chart.addEventListener('focus', () => { if (chart.matches(':focus-visible')) show(at); });
+  chart.addEventListener('blur', hide);
+  chart.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    show(at + step);
+  });
+  return frame;
+}
+
+function trendSection(s, width) {
+  const table = el('table', {},
+    el('thead', {}, el('tr', {}, ...['Round', 'Date', 'Found', 'Average'].map((h) => el('th', { scope: 'col' }, h)))),
+    el('tbody', {}, ...s.trend.map((t, i) => el('tr', {},
+      el('td', {}, String(i + 1)), el('td', {}, day(t.at)),
+      el('td', {}, `${percent(t.share)} (${t.got} of ${t.total})`), el('td', {}, percent(t.average)))).reverse()));
+  return el('section', {},
+    el('h2', {}, 'Round by round'),
+    el('p', { className: 'key' },
+      el('span', { className: 'key-dot' }), 'Each round ', el('span', { className: 'key-line' }), `Average of the last ${WINDOW}`),
+    trendChart(s.trend, width),
+    el('details', {}, el('summary', {}, 'Show as a table'), table));
+}
+
+function lengthSection(s) {
+  return el('section', {},
+    el('h2', {}, 'By word length'),
+    ...s.byLength.filter((l) => l.recent !== null).map((l) => {
+      const fill = el('span', { className: 'fill' });
+      fill.style.width = `${l.recent * 100}%`;
+      return el('div', { className: 'length' },
+        el('span', {}, `${l.group} letters`),
+        el('span', { className: 'track' }, fill),
+        el('span', { className: 'value' }, el('strong', {}, percent(l.recent)), l.previous === null ? '' : ` was ${percent(l.previous)}`));
+    }));
+}
+
+function missedSection(s) {
+  const section = el('section', {}, el('h2', {}, 'Words you keep missing'));
+  if (!s.missedWords.length) {
+    section.append(el('p', { className: 'soft' }, "Everyday words you've missed on two or more boards will be listed here."));
+    return section;
+  }
+  section.append(
+    el('p', { className: 'soft' }, 'How often you found each word when it was on the board. Words found with a hint count as missed.'),
+    el('ul', { className: 'missed' }, ...s.missedWords.map((w) =>
+      el('li', {}, el('strong', {}, w.word), ` ${w.got} of ${w.got + w.missed}`))));
+  return section;
+}
+
+function backupSection(history) {
+  const status = el('p', { className: 'soft' });
+  status.setAttribute('role', 'status');
+  const save = el('button', { type: 'button', disabled: !history.length }, 'Save a backup');
+  save.addEventListener('click', () => saveBackup(status));
+  const file = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  file.addEventListener('change', () => restoreBackup(file.files[0]));
+  const restore = el('button', { type: 'button' }, 'Restore a backup');
+  restore.addEventListener('click', () => file.click());
+  return el('section', {},
+    el('h2', {}, 'Your data'),
+    el('p', { className: 'soft' }, 'Your history is kept only in this browser on this device. Clearing browser data erases it. '
+      + 'Restoring a backup adds its rounds to the ones here, so you can also use it to move to another device.'),
+    el('div', { className: 'actions' }, save, restore, file), status);
+}
+
+async function saveBackup(status) {
+  const date = new Date();
+  const stamp = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const file = new File([serialize(loadHistory())], `word-tray-progress-${stamp}.json`, { type: 'application/json' });
+  // Apps on a phone's home screen often can't download, so use the share sheet there if it takes the file.
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(file);
+  el('a', { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  status.textContent = `Saved ${file.name}.`;
+}
+
+async function restoreBackup(file) {
+  if (!file) return;
+  let message;
+  try {
+    const now = loadHistory();
+    const merged = mergeHistory(parseHistory(await file.text()), now);
+    const added = merged.length - now.length;
+    if (!saveHistory(merged)) message = "The backup couldn't be saved, because this browser isn't allowing storage.";
+    else message = added ? `Added ${plural(added, 'round')}.` : 'Every round in that backup was already here.';
+  } catch {
+    message = "That file isn't a Word Tray backup. Nothing was changed.";
+  }
+  drawProgress();
+  $('progress').querySelector('[role="status"].soft').textContent = message;
+}
+
+export function drawProgress() {
+  const history = loadHistory();
+  const s = summarize(history);
+  const body = [];
+  if (s.recent === null) {
+    body.push(el('p', { className: 'intro' },
+      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'));
+  } else {
+    body.push(headline(s));
+    if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
+    body.push(lengthSection(s));
+  }
+  if (history.length) body.push(missedSection(s));
+  body.push(backupSection(history));
+  if (history.length) {
+    body.push(el('p', { className: 'soft' },
+      `${plural(s.counted, 'counted round')} and ${plural(s.practice, 'practice round')} so far. Rounds with hints, pausing, an early end or a replayed board are practice.`));
+  }
+  $('progress').replaceChildren(
+    el('header', {}, el('h1', {}, 'Your progress'), el('a', { className: 'button', href: '#' }, 'Back to the game')),
+    ...body);
+}
+
+// The page has its own address, so the phone's back button leaves it.
+function route() {
+  const open = location.hash === '#progress';
+  document.body.classList.toggle('show-progress', open);
+  if (open) drawProgress();
+  scrollTo(0, 0);
+}
+
+export function setUpProgress() {
+  addEventListener('hashchange', route);
+  let width = innerWidth;
+  addEventListener('resize', () => {
+    if (innerWidth === width || !document.body.classList.contains('show-progress')) return;
+    width = innerWidth;
+    drawProgress();
+  });
+  route();
+}

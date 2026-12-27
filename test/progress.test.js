@@ -1,0 +1,108 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize,
+} from '../src/progress.js';
+
+const common = new Set(['cat', 'rate', 'crate', 'traces']);
+const full = {
+  at: 1000, elapsed: 180_000, words: ['traces', 'crate', 'rate', 'cat', 'tace'], found: ['cat', 'tace'],
+  hinted: new Set(), common, finished: true, paused: false, replay: false,
+};
+const round = (at, got, missed, practice = []) => ({ at, practice, got, missed });
+const many = (n, got, missed, from = 1) => Array.from({ length: n }, (_, i) => round(from + i, got, missed));
+
+test('a full round counts, and only everyday words are measured', () => {
+  const r = makeRound(full);
+  assert.deepEqual(r, { at: 1000, practice: [], got: ['cat'], missed: ['traces', 'crate', 'rate'] });
+  assert.ok(isCounted(r));
+  assert.equal(shareFound([r]), 0.25);
+});
+
+test('hints, pausing, ending early and replays make a round practice', () => {
+  const reasons = (change) => makeRound({ ...full, ...change }).practice;
+  assert.deepEqual(reasons({ hinted: new Set(['rate']) }), ['hint']);
+  assert.deepEqual(reasons({ paused: true }), ['paused']);
+  assert.deepEqual(reasons({ finished: false }), ['ended']);
+  assert.deepEqual(reasons({ replay: true }), ['replay']);
+});
+
+test('a word found with a hint is still one to learn', () => {
+  const r = makeRound({ ...full, hinted: new Set(['cat']) });
+  assert.deepEqual(r.got, []);
+  assert.ok(r.missed.includes('cat'));
+});
+
+test('replays and rounds given up early do not feed the missed words', () => {
+  assert.deepEqual(makeRound({ ...full, replay: true }).missed, []);
+  assert.deepEqual(makeRound({ ...full, finished: false, elapsed: 20_000 }).missed, []);
+  assert.equal(makeRound({ ...full, finished: false, paused: true, elapsed: 400_000 }).missed.length, 3);
+});
+
+test('a round with no words found is not kept', () => {
+  assert.equal(makeRound({ ...full, found: [] }), null);
+});
+
+test('a board with no everyday words does not count', () => {
+  assert.ok(!isCounted(makeRound({ ...full, common: new Set() })));
+});
+
+test('the last 10 rounds are compared with the 10 before, ignoring practice', () => {
+  const history = [
+    ...many(5, ['cat'], [], 1), // too old to matter
+    ...many(10, ['cat'], ['rate', 'crate', 'traces'], 100),
+    ...many(10, ['cat', 'rate'], ['crate', 'traces'], 200),
+    round(300, [], ['cat'], ['hint']),
+  ];
+  const s = summarize(history);
+  assert.equal(s.recent, 0.5);
+  assert.equal(s.previous, 0.25);
+  assert.equal(s.counted, 25);
+  assert.equal(s.practice, 1);
+  assert.deepEqual(s.byLength.map((l) => [l.group, l.recent, l.previous]), [['3', 1, 1], ['4', 1, 0], ['5', 0, 0], ['6+', 0, 0]]);
+});
+
+test('no comparison until there are 5 earlier rounds', () => {
+  assert.equal(summarize(many(14, ['cat'], [])).previous, null);
+  assert.equal(summarize(many(14, ['cat'], [])).roundsToCompare, 1);
+  assert.equal(summarize(many(15, ['cat'], [])).previous, 1);
+  assert.equal(summarize([]).recent, null);
+});
+
+test('big boards weigh more than small ones in an average', () => {
+  assert.equal(shareFound([round(1, ['cat'], []), round(2, [], ['cat', 'rate', 'crate'])]), 0.25);
+});
+
+test('the trend gives each round and its running average', () => {
+  const t = summarize([...many(10, ['cat'], []), round(50, [], ['cat'])]).trend;
+  assert.equal(t.length, 11);
+  assert.equal(t[10].share, 0);
+  assert.equal(t[10].average, 0.9);
+});
+
+test('missed words need two misses and are sorted by how often', () => {
+  const history = [
+    round(1, ['cat'], ['rate', 'crate']),
+    round(2, [], ['rate', 'crate', 'cat']),
+    round(3, ['crate'], ['rate'], ['hint']),
+  ];
+  assert.deepEqual(missedWords(history), [
+    { word: 'rate', got: 0, missed: 3 },
+    { word: 'crate', got: 1, missed: 2 },
+  ]);
+});
+
+test('backups survive a round trip and merge without duplicates', () => {
+  const a = [round(1, ['cat'], ['rate']), round(2, [], ['cat'], ['paused'])];
+  const b = [round(2, [], ['cat'], ['paused']), round(3, ['cat'], [])];
+  assert.deepEqual(parseHistory(serialize(a)), a);
+  assert.deepEqual(mergeHistory(b, a).map((r) => r.at), [1, 2, 3]);
+});
+
+test('files that are not backups are refused, and damaged rounds are dropped', () => {
+  assert.throws(() => parseHistory('hello'));
+  assert.throws(() => parseHistory('{"rounds":[]}'));
+  const good = round(1, ['cat'], []);
+  const bad = [null, { at: 'x' }, round(2, ['<b>'], []), round(3, ['cat'], 'no'), round(4, [], [], ['other'])];
+  assert.deepEqual(parseHistory(JSON.stringify({ app: 'word-tray', version: 1, rounds: [good, ...bad] })), [good]);
+});

@@ -1,13 +1,16 @@
 // Keeps a copy of the game on the device, so it opens quickly and works offline.
 // VERSION is a hash of the files below. After changing any of them, run
 // `npm run stamp`; otherwise people who already have the game keep the old copy.
-const VERSION = 'e7e9d3cb414b';
+const VERSION = '12ee3569eead';
 const FILES = [
   './',
   'style.css',
   'manifest.webmanifest',
   'src/app.js',
+  'src/dom.js',
   'src/game.js',
+  'src/progress.js',
+  'src/progress-view.js',
   'words/enable1.txt',
   'words/common.txt',
   'icons/icon-180.png',
