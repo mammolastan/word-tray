@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { makeRound, weakWords } from './progress.js';
@@ -21,7 +21,7 @@ let found = [];
 let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
-let hintStartOnly = false; // whether only its first tile and length are shown
+let hintShown = null; // how many of its tiles are shown, in order, or null when Hint shows them all
 let hinted = new Set(); // every word hinted at this round
 let weak = new Map(); // words this player keeps missing, which hints favor
 let path = [];
@@ -143,25 +143,22 @@ function selectTiles(next) {
   input.value = wordFromPath(board, path);
 }
 
-/** Marks the tiles of a word, or only its first tile with the word's length on it. */
-function showHint(word, startOnly = false) {
+/** Marks the tiles of a word, or only its first `count` tiles, with the word's length on the first. */
+function showHint(word, count = null) {
   hint = word;
-  hintStartOnly = startOnly;
+  hintShown = word ? count : null;
   const tiles = word ? findPath(board, word) : [];
-  const shown = startOnly ? tiles.slice(0, 1) : tiles;
+  const shown = tiles.slice(0, hintShown ?? tiles.length);
   [...grid.children].forEach(({ firstChild: tile }, i) => {
     tile.classList.toggle('hint', shown.includes(i));
-    if (startOnly && shown.includes(i)) tile.dataset.length = word.length;
+    if (hintShown && i === tiles[0]) tile.dataset.length = word.length;
     else delete tile.dataset.length;
   });
+  $('more').classList.toggle('off', !canShowMore());
 }
 
-/** Whether a found word fits what the hint shows, though it isn't the hinted word. */
-function looksLikeHint(word, tiles) {
-  const hintTiles = findPath(board, hint);
-  if (hintStartOnly) return word.length === hint.length && tiles[0] === hintTiles[0];
-  return [...hintTiles].sort().join() === [...tiles].sort().join();
-}
+/** Whether a First letter hint still has tiles to show. */
+const canShowMore = () => hintShown !== null && hintShown < findPath(board, hint).length;
 
 // ---- Board cues ----
 // Each message about a word has a matching cue on the board.
@@ -269,24 +266,36 @@ async function keepScreenOn() {
 document.addEventListener('visibilitychange', keepScreenOn);
 
 function giveHint(startOnly) {
-  // Asking for all the tiles after seeing the first one is about the same word.
-  const sameWord = !startOnly && hintStartOnly && hint;
+  // Asking for all the tiles after seeing only some is about the same word.
+  const sameWord = !startOnly && canShowMore() && hint;
   const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: hint });
   selectTiles([]);
-  showHint(word, startOnly);
+  showHint(word, startOnly ? 1 : null);
   if (word) {
     hinted.add(word);
     const tiles = findPath(board, word);
     flashTiles(startOnly ? tiles.slice(0, 1) : tiles, 'hint');
-    const letter = board[tiles[0]] === 'qu' ? 'Qu' : board[tiles[0]].toUpperCase();
-    say(startOnly
-      ? `Hint: ${word.length} letters, starting with ${letter}.`
-      : `Hint: these tiles make a word of ${word.length} letters.`);
+    if (startOnly) sayHintStart();
+    else say(`Hint: these tiles make a word of ${word.length} letters.`);
   } else {
     showBubble('All found!', 'good', []);
     say('No words left. You found them all.', 'good');
   }
   focusInput();
+}
+
+/** Adds the next tile to a First letter hint. Any word being entered is left alone. */
+function showMore() {
+  if (phase() !== 'playing' || !canShowMore()) return;
+  showHint(hint, hintShown + 1);
+  flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
+  sayHintStart();
+  focusInput();
+}
+
+function sayHintStart() {
+  const start = wordFromPath(board, findPath(board, hint).slice(0, hintShown)).toUpperCase();
+  say(canShowMore() ? `Hint: ${hint.length} letters, starting with ${start}.` : `Hint: the word is ${start}.`);
 }
 
 function tick() {
@@ -347,8 +356,8 @@ function submit() {
     drawFound();
     say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
     if (word === hint) showHint(null);
-    else if (hint && looksLikeHint(word, tiles)) {
-      say(`${name} counts, but the hint is ${hintStartOnly ? 'a different word' : 'another word in those tiles'}.`, 'good');
+    else if (hint && fitsHint(board, hint, tiles, hintShown)) {
+      say(`${name} counts, but the hint is ${hintShown ? 'a different word' : 'another word in those tiles'}.`, 'good');
     }
     showBubble(`+${scoreWord(word)}`, 'good', tiles);
   } else {
@@ -601,6 +610,7 @@ $('done').addEventListener('click', closeScan);
 $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => giveHint(false));
 $('first').addEventListener('click', () => giveHint(true));
+$('more').addEventListener('click', showMore);
 $('end').addEventListener('click', () => endRound('Round over', false));
 
 async function loadList(name) {

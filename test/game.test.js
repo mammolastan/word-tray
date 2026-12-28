@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+  DICE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -170,6 +170,20 @@ test('hints start with the words missed most, until they are found or used', () 
   assert.equal(pick([], ['cate']), 'eat');
   assert.equal(pick(['cate', 'eat'], []), 'cat');
   assert.equal(pick(words, []), null);
+});
+
+test('a found word fits a hint when it matches all that is shown', () => {
+  const fits = (word, shown) => fitsHint(board, 'cater', findPath(board, word), shown);
+  assert.ok(fits('crein', 1)); // same length and first tile
+  assert.ok(!fits('crein', 2)); // the second tile differs
+  assert.ok(!fits('cat', 1)); // another length
+  assert.ok(fits('catei', 4));
+  assert.ok(!fits('catei', 5));
+  assert.ok(fits('crate', null)); // the same tiles in another order
+  assert.ok(!fits('catei', null));
+  // Length counts letters, so the Qu tile is two.
+  assert.ok(fitsHint(board, 'quel', findPath(board, 'quei'), 2));
+  assert.ok(!fitsHint(board, 'quel', findPath(board, 'quein'), 2));
 });
 
 test('every common word is also in the dictionary', () => {

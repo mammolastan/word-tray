@@ -113,6 +113,16 @@ export function pickHint(words, { common, found, hinted, weak = new Map(), curre
   return pool ? pool[Math.floor(random() * pool.length)] : null;
 }
 
+/**
+ * Whether a word traced on these tiles fits what a hint shows. `shown` is how many of the hinted
+ * word's tiles are shown, in order, along with its length. When null, all are shown without order.
+ */
+export function fitsHint(board, hint, tiles, shown = null) {
+  const hintTiles = findPath(board, hint);
+  if (shown === null) return [...hintTiles].sort().join() === [...tiles].sort().join();
+  return wordFromPath(board, tiles).length === hint.length && hintTiles.slice(0, shown).every((tile, i) => tile === tiles[i]);
+}
+
 export function parseWordList(text) {
   return new Set(text.split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z]+$/.test(w)));
 }
