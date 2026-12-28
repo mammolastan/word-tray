@@ -62,6 +62,9 @@ main {
 .timer.paused .play-icon { display: inline; }
 .timer.paused span { opacity: .5; }
 .timer.low { color: var(--bad); }
+/* Smaller words instead of a countdown, on the same baseline as the digits so the board stays put. */
+.timer.over { display: block; }
+.timer.over span { font-size: .625em; }
 .score { font-size: 1.125rem; color: var(--soft); }
 .score span:first-child { font-size: 1.5rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 
@@ -165,7 +168,8 @@ input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well);
 .previous { bottom: calc(50% + .25rem); }
 .next { top: calc(50% + .25rem); }
 [data-phase="review"] .tray { margin-right: 6.25rem; }
-.step[hidden], body:not([data-phase="review"]) .step, body:not([data-phase="playing"]) .tally { display: none; }
+.step[hidden], body:not([data-phase="review"]) .step, body:not(:is([data-phase="playing"], [data-phase="timeup"])) .tally,
+body:not([data-phase="timeup"]) .choice { display: none; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; }
 
 button, .button {
@@ -209,10 +213,15 @@ button:disabled { cursor: default; opacity: .8; }
 /* Keeps its place while hidden, so End round never slides under a finger tapping it. */
 #more { min-width: 2.75rem; }
 #more.off { visibility: hidden; }
+/* The question when time runs out. It sits below the board, away from a finger tracing a word. */
+.choice { margin-top: 1.25rem; outline: none; }
+.choice p { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; }
+.choice button { flex: 1; }
 
 [data-phase="loading"] :is(.entry, .actions, .score),
 [data-phase="ready"] :is(.entry, .during, .after, .scanned, .score),
 [data-phase="playing"] :is(.cover, .before, .after, .scanned),
+[data-phase="timeup"] :is(.cover, .entry, .message, .before, .during, .after, .scanned),
 [data-phase="review"] :is(.cover, .entry, .before, .during, .scanned),
 [data-phase="scan"] :is(.cover, .entry, .before, .during, .after, .score) { display: none; }
 
@@ -290,7 +299,7 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
   .play { position: static; }
   .status { margin-bottom: .5rem; }
   .timer { font-size: 2rem; }
-  .entry { margin-top: .75rem; }
+  :is(.entry, .choice) { margin-top: .75rem; }
   .message { margin: .375rem 0; }
   /* In review the board stays in view, smaller, so a word's path can be seen from the list. */
   :is([data-phase="review"], [data-phase="scan"]) .play { position: sticky; top: 0; z-index: 1; background: var(--page); padding: .75rem 0; margin-top: -.75rem; }

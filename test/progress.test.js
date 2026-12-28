@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  averagePace, isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize, weakWords,
+  averagePace, describeRound, isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize, weakWords,
 } from '../src/progress.js';
 
 const common = new Set(['cat', 'rate', 'crate', 'traces']);
@@ -155,4 +155,23 @@ test('files that are not backups are refused, and damaged rounds are dropped', (
   const good = round(1, ['cat'], []);
   const bad = [null, { at: 'x' }, round(2, ['<b>'], []), round(3, ['cat'], 'no'), round(4, [], [], ['other'])];
   assert.deepEqual(parseHistory(JSON.stringify({ app: 'word-tray', version: 1, rounds: [good, ...bad] })), [good]);
+});
+
+test('playing on after time ran out does not change the saved round', () => {
+  const live = { ...full, found: ['cat', 'tace'], foundTimes: [5_000, 70_000], hinted: new Set() };
+  const saved = makeRound(live);
+  const before = structuredClone(saved);
+  live.found.push('rate');
+  live.foundTimes.push(200_000);
+  live.hinted.add('crate');
+  assert.deepEqual(saved, before);
+  assert.ok(saved.missed.includes('rate'));
+  assert.equal(makeRound({ ...full, found: [], foundTimes: [] }), null); // nothing found in time
+});
+
+test('the summary says how many words came after time ran out', () => {
+  const r = { found: 3, words: 40, score: 1, total: 60 };
+  assert.equal(describeRound(r), 'You found 3 of 40 words and scored 1 of 60 points.');
+  assert.match(describeRound({ ...r, late: 1 }), / 1 word came after time ran out and isn't part of your progress\.$/);
+  assert.match(describeRound({ ...r, late: 2, helped: 1 }), / 2 words came after time ran out and aren't part of your progress\. Hints helped with 1\.$/);
 });

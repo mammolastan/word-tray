@@ -2,7 +2,7 @@ import {
   MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
-import { makeRound, weakWords } from './progress.js';
+import { describeRound, makeRound, weakWords } from './progress.js';
 import { loadHistory, recordRound, setUpProgress } from './progress-view.js';
 import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
@@ -30,6 +30,8 @@ let endsAt = 0;
 let everPaused = false; // whether this round was paused at any point
 let replay = false;
 let pausedWith = null; // milliseconds left while paused, otherwise null
+let timed = null; // once time runs out: how many words were found in time, and the line about progress
+let settling; // the wait before the choices at the end of the timer can be pressed
 let flashes = []; // tile animations still running
 let ticker;
 let drag = null;
@@ -219,7 +221,10 @@ function startRound(nextBoard, isReplay = false) {
   showHint(null);
   selectTiles([]);
   pausedWith = null;
+  timed = null;
   $('timer').disabled = false;
+  $('timer').classList.remove('over');
+  $('end').textContent = 'End round';
   say('');
   showScore();
   drawFound();
@@ -306,24 +311,71 @@ function tick() {
   $('timer').setAttribute('aria-label', `${paused ? 'Resume' : 'Pause'} timer, ${time} left`);
   $('timer').classList.toggle('paused', paused);
   $('timer').classList.toggle('low', left <= 20);
-  if (left === 0) endRound("Time's up.", true);
+  if (left === 0) timeUp();
 }
 
-function endRound(text, finished) {
+/** Stops the countdown and shows `text` in its place. */
+function stopTimer(text) {
   clearInterval(ticker);
+  $('timer').classList.remove('low', 'paused');
+  $('timer').disabled = true;
+  $('timer').removeAttribute('aria-label');
+  $('time').textContent = text;
+}
+
+/** Saves the round as it stands and returns the line about it. */
+const record = (finished) => recordRound(makeRound({
+  at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, foundTimes, hinted, common, finished, paused: everPaused, replay,
+}));
+
+/**
+ * Saves the round, then asks whether to keep playing. Whatever comes later doesn't change what was saved.
+ * A word being traced or typed isn't entered, but stays as it is for a player who keeps going.
+ */
+function timeUp() {
+  stopTimer("Time's up");
+  $('timer').classList.add('over');
+  timed = { count: found.length, progressLine: record(true) };
+  drag = null;
+  const typing = document.activeElement === input;
+  setPhase('timeup');
+  wakeLock?.release(); // an unanswered question shouldn't keep the screen on
+  $('keep').onclick = () => keepPlaying(typing);
+  settleChoice();
+  // Focus goes to the question, not to a button, so that Enter can't answer it by accident.
+  $('choice').focus();
+}
+
+/** Keeps the choices off until the player has stopped tapping and typing for a moment. */
+function settleChoice() {
+  const buttons = [$('keep'), $('see')];
+  buttons.forEach((button) => { button.disabled = true; });
+  clearTimeout(settling);
+  settling = setTimeout(() => buttons.forEach((button) => { button.disabled = false; }), 800);
+}
+for (const type of ['pointerdown', 'pointerup', 'keydown']) {
+  document.addEventListener(type, () => { if (phase() === 'timeup' && $('keep').disabled) settleChoice(); }, true);
+}
+
+function keepPlaying(typing) {
+  setPhase('playing');
+  $('end').textContent = 'See words';
+  say('No time limit now. Take your time.');
+  if (typing) input.focus();
+  else focusInput();
+  keepScreenOn();
+}
+
+function endRound() {
+  stopTimer(timed ? "Time's up." : 'Round over');
+  $('timer').classList.remove('over');
   drag = null;
   showHint(null);
   selectTiles([]);
   setPhase('review');
   wakeLock?.release();
-  $('timer').classList.remove('low', 'paused');
-  $('timer').disabled = true;
-  $('timer').removeAttribute('aria-label');
-  $('time').textContent = text;
   say('Select a word to see its path.');
-  drawReview(recordRound(makeRound({
-    at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, foundTimes, hinted, common, finished, paused: everPaused, replay,
-  })));
+  drawReview(timed?.progressLine ?? record(false));
   scrollTo(0, 0);
 }
 
@@ -436,7 +488,9 @@ function drawReview(progressLine) {
   $('previous').hidden = $('next').hidden = !missed.length;
   const sections = [
     el('p', { className: 'summary' },
-      `You found ${got.length} of ${plural(all.length, 'word')} and scored ${totalScore(got)} of ${plural(totalScore(all), 'point')}.${helped ? ` Hints helped with ${helped}.` : ''}`),
+      describeRound({
+        found: got.length, words: all.length, score: totalScore(got), total: totalScore(all), helped, late: timed ? found.length - timed.count : 0,
+      })),
     progressLine,
   ];
   if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
@@ -611,7 +665,8 @@ $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => giveHint(false));
 $('first').addEventListener('click', () => giveHint(true));
 $('more').addEventListener('click', showMore);
-$('end').addEventListener('click', () => endRound('Round over', false));
+$('end').addEventListener('click', endRound);
+$('see').addEventListener('click', endRound);
 
 async function loadList(name) {
   const response = await fetch(`words/${name}.txt`);

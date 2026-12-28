@@ -14,15 +14,19 @@ to install it. After the first visit it also works offline.
   next tile, one per tap. Hint shows the rest of its tiles at once, without their order.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
-- After 3 minutes, or when you end the round, every word on the board is listed, shortest
-  first and then by starting tile. Select one to see its path, or use Previous and Next to go
-  through the words you missed.
+- When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,
+  or See words to finish.
+- When you finish or end the round, every word on the board is listed, shortest first and then
+  by starting tile. Select one to see its path, or use Previous and Next to go through the
+  words you missed.
 
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,
-without hints or pausing, count. It also shows pace: words of any kind found per minute, and
-in each minute of the round. Each player's history stays in their own browser; there are
-no accounts, and nothing is sent anywhere. Backups can be saved and restored as a file.
+without hints or pausing, count, and only what you did in the 3 minutes: a round is saved the
+moment time runs out, so words and hints after that don't change it. It also shows pace: words
+of any kind found per minute, and in each minute of the round. Each player's history stays in
+their own browser; there are no accounts, and nothing is sent anywhere. Backups can be saved
+and restored as a file.
 
 Solve a screenshot reads the board from a picture of a word game and lists its words. The
 picture is read on the device and never uploaded. It handles grids of 2 to 10 rows and columns

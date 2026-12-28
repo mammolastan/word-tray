@@ -3,6 +3,8 @@
 // The measure is the share of a board's everyday words that were found. Scores can't be
 // compared between rounds, because some boards hold several times as many words as others.
 
+import { plural } from './dom.js';
+
 export const WINDOW = 10; // rounds in each average
 const MIN_TO_COMPARE = 5; // fewer earlier rounds than this say too little to compare with
 const MINUTES = 3; // in a round
@@ -33,6 +35,14 @@ export function makeRound({ at, elapsed, words, found, foundTimes, hinted, commo
     missed: everyday.filter((w) => !unaided(w)),
     ...(practice.length ? {} : { pace: countByMinute(foundTimes) }),
   };
+}
+
+/** How a round went, for the top of the review. `late` is how many words came after time ran out. */
+export function describeRound({ found, words, score, total, helped = 0, late = 0 }) {
+  const parts = [`You found ${found} of ${plural(words, 'word')} and scored ${score} of ${plural(total, 'point')}.`];
+  if (late) parts.push(`${plural(late, 'word')} came after time ran out and ${late === 1 ? "isn't" : "aren't"} part of your progress.`);
+  if (helped) parts.push(`Hints helped with ${helped}.`);
+  return parts.join(' ');
 }
 
 function countByMinute(times) {
