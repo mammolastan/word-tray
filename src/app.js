@@ -21,6 +21,7 @@ let found = [];
 let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
+let hintStartOnly = false; // whether only its first tile and length are shown
 let hinted = new Set(); // every word hinted at this round
 let path = [];
 let startedAt = 0;
@@ -141,10 +142,24 @@ function selectTiles(next) {
   input.value = wordFromPath(board, path);
 }
 
-function showHint(word) {
+/** Marks the tiles of a word, or only its first tile with the word's length on it. */
+function showHint(word, startOnly = false) {
   hint = word;
+  hintStartOnly = startOnly;
   const tiles = word ? findPath(board, word) : [];
-  [...grid.children].forEach((cell, i) => cell.firstChild.classList.toggle('hint', tiles.includes(i)));
+  const shown = startOnly ? tiles.slice(0, 1) : tiles;
+  [...grid.children].forEach(({ firstChild: tile }, i) => {
+    tile.classList.toggle('hint', shown.includes(i));
+    if (startOnly && shown.includes(i)) tile.dataset.length = word.length;
+    else delete tile.dataset.length;
+  });
+}
+
+/** Whether a found word fits what the hint shows, though it isn't the hinted word. */
+function looksLikeHint(word, tiles) {
+  const hintTiles = findPath(board, hint);
+  if (hintStartOnly) return word.length === hint.length && tiles[0] === hintTiles[0];
+  return [...hintTiles].sort().join() === [...tiles].sort().join();
 }
 
 // ---- Board cues ----
@@ -251,14 +266,20 @@ async function keepScreenOn() {
 }
 document.addEventListener('visibilitychange', keepScreenOn);
 
-function giveHint() {
-  const word = pickHint(allWords, { common, found, hinted, current: hint });
+function giveHint(startOnly) {
+  // Asking for all the tiles after seeing the first one is about the same word.
+  const sameWord = !startOnly && hintStartOnly && hint;
+  const word = sameWord || pickHint(allWords, { common, found, hinted, current: hint });
   selectTiles([]);
-  showHint(word);
+  showHint(word, startOnly);
   if (word) {
     hinted.add(word);
-    flashTiles(findPath(board, word), 'hint');
-    say(`Hint: these tiles make a ${word.length}-letter word.`);
+    const tiles = findPath(board, word);
+    flashTiles(startOnly ? tiles.slice(0, 1) : tiles, 'hint');
+    const letter = board[tiles[0]] === 'qu' ? 'Qu' : board[tiles[0]].toUpperCase();
+    say(startOnly
+      ? `Hint: ${word.length} letters, starting with ${letter}.`
+      : `Hint: these tiles make a word of ${word.length} letters.`);
   } else {
     showBubble('All found!', 'good', []);
     say('No words left. You found them all.', 'good');
@@ -324,8 +345,8 @@ function submit() {
     drawFound();
     say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
     if (word === hint) showHint(null);
-    else if (hint && [...findPath(board, hint)].sort().join() === [...path].sort().join()) {
-      say(`${name} counts, but the hint is another word in those tiles.`, 'good');
+    else if (hint && looksLikeHint(word, tiles)) {
+      say(`${name} counts, but the hint is ${hintStartOnly ? 'a different word' : 'another word in those tiles'}.`, 'good');
     }
     showBubble(`+${scoreWord(word)}`, 'good', tiles);
   } else {
@@ -386,7 +407,7 @@ function showNextMissed() {
 }
 
 function group(title, words) {
-  const lengths = [...new Set(words.map((w) => w.length))].sort((a, b) => b - a);
+  const lengths = [...new Set(words.map((w) => w.length))].sort((a, b) => a - b);
   return el('div', { className: 'group' },
     el('h2', {}, `${title} (${words.length})`),
     ...lengths.map((n) => el('div', { className: 'row' },
@@ -576,7 +597,8 @@ $('rescan').addEventListener('click', () => $('shot').click());
 $('shot').addEventListener('change', openScreenshot);
 $('done').addEventListener('click', closeScan);
 $('timer').addEventListener('click', togglePause);
-$('hint').addEventListener('click', giveHint);
+$('hint').addEventListener('click', () => giveHint(false));
+$('first').addEventListener('click', () => giveHint(true));
 $('end').addEventListener('click', () => endRound('Round over', false));
 
 async function loadList(name) {

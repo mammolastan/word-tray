@@ -113,6 +113,20 @@ input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well);
 .tile.unsure { outline: .09em dashed var(--bad-mark); outline-offset: -.13em; }
 /* A hint marks which tiles to use, but not their order. */
 .tile.hint { background: #ffeeb8; outline: .07em dashed var(--trace); outline-offset: -.13em; }
+.tile[data-length] { position: relative; }
+.tile[data-length]::after {
+  content: attr(data-length);
+  position: absolute;
+  top: -.35em;
+  right: -.35em;
+  min-width: 1.5em;
+  border-radius: 1em;
+  background: var(--trace);
+  color: #fff;
+  font-size: .45em;
+  line-height: 1.5;
+  text-align: center;
+}
 .tile.lit { background: var(--lit); }
 .trace { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .trace polyline {

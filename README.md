@@ -8,9 +8,11 @@ to install it. After the first visit it also works offline.
 - Type a word and press Enter, drag across tiles, or tap tiles and tap the last one again.
 - Hint highlights the tiles of a word you haven't found, everyday words first. Working out
   the word is up to you. Press it again for a different one.
+- First letter is a smaller hint: it marks a word's starting tile and shows how many letters
+  the word has. It stays until you find the word. Hint then shows the rest of its tiles.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
-- After 3 minutes, or when you end the round, every word on the board is listed, longest
+- After 3 minutes, or when you end the round, every word on the board is listed, shortest
   first and then by starting tile. Select one to see its path, or use Next to go through the
   words you missed.
 

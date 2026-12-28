@@ -83,7 +83,7 @@ export function checkWord(word, { board, dictionary, found }) {
   return 'ok';
 }
 
-/** Every dictionary word on the board: longest first, then by starting tile, then alphabetical. */
+/** Every dictionary word on the board: shortest first, then by starting tile, then alphabetical. */
 export function solve(board, dictionary, cols = SIZE) {
   const letters = new Set(board.join(''));
   const starts = new Map(); // word -> the tile its path starts on
@@ -95,7 +95,7 @@ export function solve(board, dictionary, cols = SIZE) {
     const path = possible && findPath(board, word, cols);
     if (path) starts.set(word, path[0]);
   }
-  return [...starts.keys()].sort((a, b) => b.length - a.length || starts.get(a) - starts.get(b) || (a < b ? -1 : 1));
+  return [...starts.keys()].sort((a, b) => a.length - b.length || starts.get(a) - starts.get(b) || (a < b ? -1 : 1));
 }
 
 /**

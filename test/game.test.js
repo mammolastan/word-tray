@@ -140,9 +140,9 @@ test('words of the same length are in order of their starting tile, then alphabe
   }
 });
 
-test('the solver lists longest words first', () => {
+test('the solver lists shortest words first', () => {
   const lengths = solve(board, dictionary).map((w) => w.length);
-  assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));
+  assert.deepEqual(lengths, [...lengths].sort((a, b) => a - b));
 });
 
 test('hints prefer everyday words, skip found ones and repeat only when nothing is new', () => {
