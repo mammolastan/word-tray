@@ -99,26 +99,69 @@ export function solve(board, dictionary, cols = SIZE) {
 }
 
 /**
+ * The words this one could be made from with a common ending, likeliest first, going by spelling
+ * only. Some may not be real words. All are shorter than the word itself.
+ */
+function possibleBases(word) {
+  if (word.endsWith('s')) {
+    const [, stem] = word.match(/^(.*(?:[sxzoi]|[cs]h))es$/) ?? [];
+    if (!stem) return [word.slice(0, -1)];
+    const bases = [word.slice(0, -1), stem.replace(/i$/, 'y'), stem.replace(/([sz])\1$/, '$1')];
+    return stem.endsWith('ss') ? [stem, ...bases] : bases; // "passes" is from "pass", not "passe"
+  }
+  const [, stem, ending] = word.match(/^(.*[aeiouy].*)(ed|er|est|ing|ly)$/) ?? [];
+  if (!stem || /^.e$/.test(stem)) return []; // "feed" isn't from "fee"
+  const changed = stem.replace(/i$/, 'y').replace(/([aeiou])([^aeiou])\2$/, '$1$2'); // tried, running
+  if (ending === 'ly') return [stem, stem.replace(/i$/, 'y')];
+  // A short word like "hat" doubles its last letter, so "hater" can only be from "hate".
+  // Likewise "she" would add only an r, so "sheer" isn't from it.
+  if (/^(qu|[^aeiou])*[aeiou][^aeiouwxy]$/.test(stem) || (ending !== 'ing' && stem.endsWith('e'))) return [`${stem}e`];
+  // "singer" is from "sing", not "singe", but "teaser" is from "tease", not "teas".
+  return /([^aeiou][^aeioush]|ss)$/.test(stem) ? [stem, `${stem}e`, changed] : [`${stem}e`, stem, changed];
+}
+
+/**
+ * The words made from the same base as `word`, itself included, in the order to hint them:
+ * shortest first, then alphabetical, but with a word's -s form right after it. The base is the
+ * shortest word reached by taking off endings. It doesn't have to be in `words`.
+ */
+export function wordFamily(word, words, dictionary = new Set(words)) {
+  const baseOf = (w) => possibleBases(w).find((base) => base.length >= MIN_LENGTH && dictionary.has(base));
+  const rootOf = (w) => {
+    const base = baseOf(w);
+    return base ? rootOf(base) : w;
+  };
+  const root = rootOf(word);
+  const family = words.filter((w) => rootOf(w) === root).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
+  const follows = (w) => w.endsWith('s') && family.includes(baseOf(w));
+  const withPlurals = (w) => [w, ...family.filter((v) => follows(v) && baseOf(v) === w).flatMap(withPlurals)];
+  return family.filter((w) => !follows(w)).flatMap(withPlurals);
+}
+
+/**
  * Picks an unfound word to hint at, or null if none are left. Words the player keeps missing
  * come first, then everyday words, then the rest. Words already hinted at only come round again
  * after all the others. `weak` maps the words to practice to a number, higher for weaker.
  *
- * A word and the same word with an s added are hinted one right after the other, in that order.
+ * Once a word is hinted, the rest of its family follows, one per hint and in order.
  * `current` is the last word hinted at, even if it has been found since.
  */
-export function pickHint(words, { common, found, hinted, weak = new Map(), current = null }, random = Math.random) {
+export function pickHint(words, { common, found, hinted, weak = new Map(), current = null, dictionary }, random = Math.random) {
   const left = words.filter((w) => !found.includes(w));
   const fresh = left.filter((w) => !hinted.has(w));
-  const available = fresh.length ? fresh : left;
-  if (current && available.includes(`${current}s`)) return `${current}s`;
+  const available = new Set(fresh.length ? fresh : left);
+  if (current) {
+    const family = wordFamily(current, words, dictionary);
+    const next = family.slice(family.indexOf(current) + 1).find((w) => available.has(w));
+    if (next) return next;
+  }
   const others = left.filter((w) => w !== current);
   const weakness = Math.max(...fresh.map((w) => weak.get(w) ?? 0));
   const weakest = weakness > 0 ? fresh.filter((w) => weak.get(w) === weakness) : [];
   const pool = [weakest, fresh.filter((w) => common.has(w)), fresh, others, left].find((list) => list.length);
   if (!pool) return null;
-  let word = pool[Math.floor(random() * pool.length)];
-  while (word.endsWith('s') && available.includes(word.slice(0, -1))) word = word.slice(0, -1);
-  return word;
+  const word = pool[Math.floor(random() * pool.length)];
+  return wordFamily(word, words, dictionary).find((w) => available.has(w));
 }
 
 /** Whether a hint showing `shown` of the word's tiles can show another. The last one is never shown. */

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  DICE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -146,7 +146,7 @@ test('the solver lists shortest words first', () => {
 });
 
 test('hints prefer everyday words, skip found ones and repeat only when nothing is new', () => {
-  const words = ['cater', 'cate', 'cat', 'eat'];
+  const words = ['trace', 'cate', 'cat', 'eat'];
   const common = new Set(['cat', 'eat']);
   const pick = (found, hinted, current) => {
     const picks = [0, 0.3, 0.6, 0.99].map((r) => pickHint(words, { common, found, hinted: new Set(hinted), current }, () => r));
@@ -154,9 +154,9 @@ test('hints prefer everyday words, skip found ones and repeat only when nothing 
   };
   assert.deepEqual(pick([], []), ['cat', 'eat']);
   assert.deepEqual(pick(['cat'], []), ['eat']);
-  assert.deepEqual(pick(['cat'], ['eat'], 'eat'), ['cate', 'cater']);
-  assert.deepEqual(pick(['cat', 'eat'], ['cate', 'cater'], 'cate'), ['cater']);
-  assert.deepEqual(pick(['cat', 'eat', 'cater'], ['cate'], 'cate'), ['cate']);
+  assert.deepEqual(pick(['cat'], ['eat'], 'eat'), ['cate', 'trace']);
+  assert.deepEqual(pick(['cat', 'eat'], ['cate', 'trace'], 'cate'), ['trace']);
+  assert.deepEqual(pick(['cat', 'eat', 'trace'], ['cate'], 'cate'), ['cate']);
   assert.deepEqual(pick(words, []), [null]);
 });
 
@@ -173,8 +173,8 @@ test('hints start with the words missed most, until they are found or used', () 
 });
 
 // Hints until `count` are given. Words in `finds` are found as soon as they are hinted.
-function hintRun(words, count, { common = [], found = [], finds = [], weak, random = () => 0 } = {}) {
-  const state = { common: new Set(common), found: [...found], hinted: new Set(), weak, current: null };
+function hintRun(words, count, { common = [], found = [], finds = [], weak, dictionary, random = () => 0 } = {}) {
+  const state = { dictionary, common: new Set(common), found: [...found], hinted: new Set(), weak, current: null };
   return Array.from({ length: count }, () => {
     const word = pickHint(words, state, random);
     state.hinted.add(word);
@@ -223,6 +223,50 @@ test('pairs stay in order when hints come round again, without repeating a word'
       if (words.includes(base) && !(finds.includes(base) && i >= words.length)) assert.equal(run[i - 1], base);
     });
   }
+});
+
+test('a word family allows for the usual spelling changes', () => {
+  const inFamily = (base, others) => {
+    const family = wordFamily(base, [base, ...others], dictionary);
+    assert.deepEqual([...family].sort(), [base, ...others].sort(), base);
+  };
+  inFamily('bake', ['bakes', 'baked', 'baker', 'bakers', 'baking']);
+  inFamily('run', ['runs', 'runner', 'runners', 'running']);
+  inFamily('try', ['tries', 'tried', 'trier', 'triers', 'trying']);
+  inFamily('dish', ['dishes', 'dished', 'dishing']);
+  inFamily('fast', ['fasts', 'faster', 'fastest', 'fasting', 'fastings']);
+  inFamily('happy', ['happier', 'happiest', 'happily']);
+  inFamily('quiz', ['quizzes', 'quizzed']);
+});
+
+test('a word that could have two bases always goes with one of them', () => {
+  const family = (word, words) => wordFamily(word, [...words, word], dictionary);
+  assert.deepEqual(family('hater', ['hat', 'hate']), ['hate', 'hater']);
+  assert.deepEqual(family('singer', ['singe', 'sing']), ['sing', 'singer']);
+  assert.deepEqual(family('teaser', ['teas', 'tease']), ['tease', 'teaser']);
+  assert.deepEqual(family('passes', ['passe', 'pass']), ['pass', 'passes']);
+  assert.deepEqual(family('hating', ['hat']), ['hating']); // even when "hate" isn't on the board
+  for (const [word, base] of [['feed', 'fee'], ['thing', 'the'], ['sheer', 'she'], ['red', 'are']]) {
+    assert.deepEqual(family(word, [base]), [word]);
+  }
+});
+
+test('a family is hinted base first, in a row, with each -s form after its word', () => {
+  const family = ['bake', 'bakes', 'baked', 'baker', 'bakers', 'baking'];
+  const words = ['bakers', 'cat', 'baking', 'baked', 'eat', 'baker', 'bakes', 'bake'];
+  const common = ['bakers', 'cat', 'eat'];
+  assert.deepEqual(hintRun(words, 8, { common }), [...family, 'cat', 'eat']);
+  assert.deepEqual(hintRun(words, 8, { common, finds: ['bake', 'baker', 'baking'] }), [...family, 'cat', 'eat']);
+  assert.deepEqual(hintRun(words, 6, { common, found: ['bakes', 'baker'] }), ['bake', 'baked', 'bakers', 'baking', 'cat', 'eat']);
+  // Found without a hint, the base doesn't bring the others forward.
+  assert.deepEqual(hintRun(words, 3, { common: ['cat', 'eat'], found: ['bake'] }), ['cat', 'eat', 'bakes']);
+  assert.deepEqual(wordFamily('dish', ['dished', 'dishes', 'dish']), ['dish', 'dishes', 'dished']);
+});
+
+test('a family stays together when its base is not on the board', () => {
+  const words = ['bakers', 'baking', 'cat', 'baker'];
+  assert.deepEqual(hintRun(words, 4, { dictionary }), ['baker', 'bakers', 'baking', 'cat']);
+  assert.deepEqual(wordFamily('tried', ['tried', 'cat', 'tries'], dictionary), ['tried', 'tries']);
 });
 
 test('a hint never shows the last tile of a word', () => {

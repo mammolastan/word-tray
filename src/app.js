@@ -275,7 +275,7 @@ document.addEventListener('visibilitychange', keepScreenOn);
 function giveHint(startOnly) {
   // Asking for all the tiles after seeing only some is about the same word.
   const sameWord = !startOnly && hasMore() && hint;
-  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: lastHint });
+  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: lastHint, dictionary });
   selectTiles([]);
   showHint(word, startOnly ? 1 : null);
   if (word) {
