@@ -126,3 +126,16 @@ export function fitsHint(board, hint, tiles, shown = null) {
 export function parseWordList(text) {
   return new Set(text.split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z]+$/.test(w)));
 }
+
+/**
+ * The index of the closest true flag after `current` (or before it, when `step` is -1), going round
+ * at the ends. With no current item (-1) it starts at that end of the list. -1 if no flag is true.
+ */
+export function stepTo(flags, current, step) {
+  const from = current < 0 && step < 0 ? flags.length : current;
+  for (let n = 1; n <= flags.length; n++) {
+    const i = (from + step * n + flags.length) % flags.length;
+    if (flags[i]) return i;
+  }
+  return -1;
+}

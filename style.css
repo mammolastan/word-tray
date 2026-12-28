@@ -160,9 +160,12 @@ input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well);
 :is([data-phase="review"], [data-phase="scan"]) .trace { opacity: .75; }
 [data-phase]:is([data-phase="review"], [data-phase="scan"]) .trace polyline { stroke: #fff; stroke-width: 7; opacity: .9; }
 .board { position: relative; }
-.next { position: absolute; top: 50%; right: 0; min-height: 2.75rem; padding: .25rem .625rem; transform: translateY(-50%); }
-[data-phase="review"] .tray { margin-right: 4.75rem; }
-.next[hidden], body:not([data-phase="review"]) .next, body:not([data-phase="playing"]) .tally { display: none; }
+/* Steps through the missed words. Stacked beside the board here; one on each side of it on a phone. */
+.step { position: absolute; right: 0; width: 5.5rem; min-height: 2.75rem; padding: .25rem; }
+.previous { bottom: calc(50% + .25rem); }
+.next { top: calc(50% + .25rem); }
+[data-phase="review"] .tray { margin-right: 6.25rem; }
+.step[hidden], body:not([data-phase="review"]) .step, body:not([data-phase="playing"]) .tally { display: none; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; }
 
 button, .button {
@@ -296,5 +299,6 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
   :is([data-phase="review"], [data-phase="scan"]) .timer { font-size: 1.25rem; }
   :is([data-phase="review"], [data-phase="scan"]) .actions { justify-content: center; }
   [data-phase="scan"] .tray { width: min(72%, 38vh); }
-  .next { padding-inline: .5rem; }
+  .step { top: 50%; bottom: auto; width: calc(20% - .25rem); max-width: 5.5rem; padding-inline: 0; font-size: clamp(.75rem, 3.5vw, 1rem); transform: translateY(-50%); }
+  .previous { right: auto; left: 0; }
 }

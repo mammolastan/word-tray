@@ -15,8 +15,8 @@ to install it. After the first visit it also works offline.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - After 3 minutes, or when you end the round, every word on the board is listed, shortest
-  first and then by starting tile. Select one to see its path, or use Next to go through the
-  words you missed.
+  first and then by starting tile. Select one to see its path, or use Previous and Next to go
+  through the words you missed.
 
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,

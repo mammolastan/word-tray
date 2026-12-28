@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+  DICE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -192,4 +192,14 @@ test('every common word is also in the dictionary', () => {
 
 test('the offline copy is stamped with the current files', () => {
   assert.equal(currentVersion(), expectedVersion(), 'Run `npm run stamp` so phones pick up this change.');
+});
+
+test('stepping through missed words skips the others and goes round at both ends', () => {
+  const missed = [false, true, false, true, true, false];
+  assert.deepEqual([-1, 1, 2, 4, 5].map((i) => stepTo(missed, i, 1)), [1, 3, 3, 1, 1]);
+  assert.deepEqual([-1, 1, 2, 4, 0].map((i) => stepTo(missed, i, -1)), [4, 4, 1, 3, 4]);
+  assert.equal(stepTo([true], 0, -1), 0); // the only one stays selected
+  assert.equal(stepTo([true], 0, 1), 0);
+  assert.equal(stepTo([false, false], -1, -1), -1);
+  assert.equal(stepTo([], -1, 1), -1);
 });

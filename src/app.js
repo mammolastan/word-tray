@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { makeRound, weakWords } from './progress.js';
@@ -400,12 +400,11 @@ function wordButton(word) {
   return button;
 }
 
-/** Selects the next missed word after the selected one, going back to the first at the end. */
-function showNextMissed() {
+/** Selects the next missed word, or the previous one when `step` is -1, going round at the ends. */
+function stepMissed(step) {
   const buttons = [...$('words').querySelectorAll('[aria-pressed]')];
   const current = buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-  const missed = (b) => 'missed' in b.dataset;
-  const next = buttons.slice(current + 1).find(missed) ?? buttons.find(missed);
+  const next = buttons[stepTo(buttons.map((b) => 'missed' in b.dataset), current, step)];
   if (!next) return;
   if (next !== buttons[current]) next.click();
   // Keep it in view. On a phone the board covers the top of the list.
@@ -434,7 +433,7 @@ function drawReview(progressLine) {
   const missed = all.filter((w) => !found.includes(w));
   const missedCommon = missed.filter((w) => common.has(w));
   const missedRare = missed.filter((w) => !common.has(w));
-  $('next').hidden = !missed.length;
+  $('previous').hidden = $('next').hidden = !missed.length;
   const sections = [
     el('p', { className: 'summary' },
       `You found ${got.length} of ${plural(all.length, 'word')} and scored ${totalScore(got)} of ${plural(totalScore(all), 'point')}.${helped ? ` Hints helped with ${helped}.` : ''}`),
@@ -601,7 +600,8 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
-$('next').addEventListener('click', showNextMissed);
+$('previous').addEventListener('click', () => stepMissed(-1));
+$('next').addEventListener('click', () => stepMissed(1));
 $('again').addEventListener('click', () => startRound(board, true));
 $('scan').addEventListener('click', () => $('shot').click());
 $('rescan').addEventListener('click', () => $('shot').click());
