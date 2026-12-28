@@ -119,6 +119,11 @@ export function missedWords(history, limit = 30) {
     .slice(0, limit);
 }
 
+/** Words to practice: missed on two or more boards, and more often than found. Higher is weaker. */
+export function weakWords(history) {
+  return new Map(missedWords(history, Infinity).filter((s) => s.missed > s.got).map((s) => [s.word, s.missed - s.got]));
+}
+
 // ---- Saving and backups ----
 
 const isWordArray = (list) => Array.isArray(list) && list.every((w) => typeof w === 'string' && /^[a-z]{3,17}$/.test(w));

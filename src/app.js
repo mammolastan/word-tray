@@ -2,8 +2,8 @@ import {
   MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, parseWordList, pickHint, rollBoard, scoreWord, solve, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
-import { makeRound } from './progress.js';
-import { recordRound, setUpProgress } from './progress-view.js';
+import { makeRound, weakWords } from './progress.js';
+import { loadHistory, recordRound, setUpProgress } from './progress-view.js';
 import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
 
@@ -23,6 +23,7 @@ let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
 let hintStartOnly = false; // whether only its first tile and length are shown
 let hinted = new Set(); // every word hinted at this round
+let weak = new Map(); // words this player keeps missing, which hints favor
 let path = [];
 let startedAt = 0;
 let endsAt = 0;
@@ -211,6 +212,7 @@ function startRound(nextBoard, isReplay = false) {
   everPaused = false;
   allWords = solve(board, dictionary);
   hinted = new Set();
+  weak = weakWords(loadHistory());
   found = [];
   foundTimes = [];
   notWords = [];
@@ -269,7 +271,7 @@ document.addEventListener('visibilitychange', keepScreenOn);
 function giveHint(startOnly) {
   // Asking for all the tiles after seeing the first one is about the same word.
   const sameWord = !startOnly && hintStartOnly && hint;
-  const word = sameWord || pickHint(allWords, { common, found, hinted, current: hint });
+  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: hint });
   selectTiles([]);
   showHint(word, startOnly);
   if (word) {

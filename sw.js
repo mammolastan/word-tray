@@ -1,7 +1,7 @@
 // Keeps a copy of the game on the device, so it opens quickly and works offline.
 // VERSION is a hash of the files below. After changing any of them, run
 // `npm run stamp`; otherwise people who already have the game keep the old copy.
-const VERSION = '40c52bac059b';
+const VERSION = '3ef123d30175';
 const FILES = [
   './',
   'style.css',

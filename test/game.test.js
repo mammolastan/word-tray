@@ -160,6 +160,18 @@ test('hints prefer everyday words, skip found ones and repeat only when nothing 
   assert.deepEqual(pick(words, []), [null]);
 });
 
+test('hints start with the words missed most, until they are found or used', () => {
+  const words = ['cater', 'cate', 'cat', 'eat'];
+  const common = new Set(['cat', 'eat', 'cate']);
+  const weak = new Map([['eat', 2], ['cate', 5], ['zebra', 9]]); // zebra isn't on this board
+  const pick = (found, hinted) => pickHint(words, { common, found, hinted: new Set(hinted), weak }, () => 0);
+  assert.equal(pick([], []), 'cate');
+  assert.equal(pick(['cate'], []), 'eat');
+  assert.equal(pick([], ['cate']), 'eat');
+  assert.equal(pick(['cate', 'eat'], []), 'cat');
+  assert.equal(pick(words, []), null);
+});
+
 test('every common word is also in the dictionary', () => {
   assert.deepEqual([...load('common')].filter((w) => !dictionary.has(w)), []);
 });

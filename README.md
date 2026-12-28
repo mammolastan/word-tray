@@ -6,7 +6,8 @@ Play it at https://mammolastan.github.io/word-tray/. On a phone, use "Add to Hom
 to install it. After the first visit it also works offline.
 
 - Type a word and press Enter, drag across tiles, or tap tiles and tap the last one again.
-- Hint highlights the tiles of a word you haven't found, everyday words first. Working out
+- Hint highlights the tiles of a word you haven't found: words you keep missing in earlier
+  rounds come first, then other everyday words. Working out
   the word is up to you. Press it again for a different one.
 - First letter is a smaller hint: it marks a word's starting tile and shows how many letters
   the word has. It stays until you find the word. Hint then shows the rest of its tiles.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  averagePace, isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize,
+  averagePace, isCounted, makeRound, mergeHistory, missedWords, parseHistory, serialize, shareFound, summarize, weakWords,
 } from '../src/progress.js';
 
 const common = new Set(['cat', 'rate', 'crate', 'traces']);
@@ -121,6 +121,17 @@ test('rounds without pace still count, and pace is only compared with 5 or more'
   assert.equal(summarize(paced(14, [1, 1, 1], 1)).previousPace, null);
   assert.equal(summarize(paced(15, [1, 1, 1], 1)).previousPace.rounds, 5);
   assert.equal(averagePace([]), null);
+});
+
+test('weak words are missed more often than found', () => {
+  const history = [
+    round(1, ['cat', 'eat'], ['rate', 'crate']),
+    round(2, ['cat', 'eat'], ['rate', 'crate']),
+    round(3, ['crate'], ['rate', 'cat', 'eat']),
+    round(4, [], ['rate', 'cat']),
+  ];
+  assert.deepEqual([...weakWords(history)], [['rate', 4], ['crate', 1]]); // cat is even, eat is mostly found
+  assert.equal(weakWords([]).size, 0);
 });
 
 test('backups keep pace, and a damaged pace does not lose the round', () => {
