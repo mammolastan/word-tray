@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  DICE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -223,6 +223,13 @@ test('pairs stay in order when hints come round again, without repeating a word'
       if (words.includes(base) && !(finds.includes(base) && i >= words.length)) assert.equal(run[i - 1], base);
     });
   }
+});
+
+test('a hint never shows the last tile of a word', () => {
+  const most = (word) => [1, 2, 3, 4, 5].find((shown) => !canShowMore(board, word, shown));
+  assert.equal(most('cat'), 2);
+  assert.equal(most('cater'), 4);
+  assert.equal(most('quei'), 2); // the Qu tile is one tile
 });
 
 test('a found word fits a hint when it matches all that is shown', () => {

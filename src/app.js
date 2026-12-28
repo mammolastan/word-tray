@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { describeRound, makeRound, weakWords } from './progress.js';
@@ -157,11 +157,11 @@ function showHint(word, count = null) {
     if (hintShown && i === tiles[0]) tile.dataset.length = word.length;
     else delete tile.dataset.length;
   });
-  $('more').classList.toggle('off', !canShowMore());
+  $('more').classList.toggle('off', !hasMore());
 }
 
-/** Whether a First letter hint still has tiles to show. */
-const canShowMore = () => hintShown !== null && hintShown < findPath(board, hint).length;
+/** Whether a First letter hint is showing that +1 can add to. */
+const hasMore = () => hintShown !== null && canShowMore(board, hint, hintShown);
 
 // ---- Board cues ----
 // Each message about a word has a matching cue on the board.
@@ -274,7 +274,7 @@ document.addEventListener('visibilitychange', keepScreenOn);
 
 function giveHint(startOnly) {
   // Asking for all the tiles after seeing only some is about the same word.
-  const sameWord = !startOnly && canShowMore() && hint;
+  const sameWord = !startOnly && hasMore() && hint;
   const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: lastHint });
   selectTiles([]);
   showHint(word, startOnly ? 1 : null);
@@ -294,7 +294,7 @@ function giveHint(startOnly) {
 
 /** Adds the next tile to a First letter hint. Any word being entered is left alone. */
 function showMore() {
-  if (phase() !== 'playing' || !canShowMore()) return;
+  if (phase() !== 'playing' || !hasMore()) return;
   showHint(hint, hintShown + 1);
   flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
   sayHintStart();
@@ -303,7 +303,7 @@ function showMore() {
 
 function sayHintStart() {
   const start = wordFromPath(board, findPath(board, hint).slice(0, hintShown)).toUpperCase();
-  say(canShowMore() ? `Hint: ${hint.length} letters, starting with ${start}.` : `Hint: the word is ${start}.`);
+  say(`Hint: ${hint.length} letters, starting with ${start}.`);
 }
 
 function tick() {

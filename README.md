@@ -11,8 +11,9 @@ to install it. After the first visit it also works offline.
   the word is up to you. Press it again for a different one. When adding an s makes another
   word, the shorter word is hinted first and the one with the s right after it.
 - First letter is a smaller hint: it marks a word's starting tile and shows how many letters
-  the word has. It stays until you find the word. While it shows, +1 reveals the word's
-  next tile, one per tap. Hint shows the rest of its tiles at once, without their order.
+  the word has. It stays until you find the word. +1 reveals the word's next tile, one per
+  tap, and stops before the last one. Until then, Hint shows the rest of its tiles at once,
+  without their order.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,

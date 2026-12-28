@@ -121,6 +121,9 @@ export function pickHint(words, { common, found, hinted, weak = new Map(), curre
   return word;
 }
 
+/** Whether a hint showing `shown` of the word's tiles can show another. The last one is never shown. */
+export const canShowMore = (board, word, shown) => shown < findPath(board, word).length - 1;
+
 /**
  * Whether a word traced on these tiles fits what a hint shows. `shown` is how many of the hinted
  * word's tiles are shown, in order, along with its length. When null, all are shown without order.
