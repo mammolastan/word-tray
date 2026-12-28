@@ -102,15 +102,23 @@ export function solve(board, dictionary, cols = SIZE) {
  * Picks an unfound word to hint at, or null if none are left. Words the player keeps missing
  * come first, then everyday words, then the rest. Words already hinted at only come round again
  * after all the others. `weak` maps the words to practice to a number, higher for weaker.
+ *
+ * A word and the same word with an s added are hinted one right after the other, in that order.
+ * `current` is the last word hinted at, even if it has been found since.
  */
 export function pickHint(words, { common, found, hinted, weak = new Map(), current = null }, random = Math.random) {
   const left = words.filter((w) => !found.includes(w));
   const fresh = left.filter((w) => !hinted.has(w));
+  const available = fresh.length ? fresh : left;
+  if (current && available.includes(`${current}s`)) return `${current}s`;
   const others = left.filter((w) => w !== current);
   const weakness = Math.max(...fresh.map((w) => weak.get(w) ?? 0));
   const weakest = weakness > 0 ? fresh.filter((w) => weak.get(w) === weakness) : [];
   const pool = [weakest, fresh.filter((w) => common.has(w)), fresh, others, left].find((list) => list.length);
-  return pool ? pool[Math.floor(random() * pool.length)] : null;
+  if (!pool) return null;
+  let word = pool[Math.floor(random() * pool.length)];
+  while (word.endsWith('s') && available.includes(word.slice(0, -1))) word = word.slice(0, -1);
+  return word;
 }
 
 /**

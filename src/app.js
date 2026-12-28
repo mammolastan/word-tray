@@ -22,6 +22,7 @@ let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
 let hintShown = null; // how many of its tiles are shown, in order, or null when Hint shows them all
+let lastHint = null; // the last word hinted at, kept after it is found
 let hinted = new Set(); // every word hinted at this round
 let weak = new Map(); // words this player keeps missing, which hints favor
 let path = [];
@@ -211,6 +212,7 @@ function startRound(nextBoard, isReplay = false) {
   everPaused = false;
   allWords = solve(board, dictionary);
   hinted = new Set();
+  lastHint = null;
   weak = weakWords(loadHistory());
   found = [];
   foundTimes = [];
@@ -273,11 +275,12 @@ document.addEventListener('visibilitychange', keepScreenOn);
 function giveHint(startOnly) {
   // Asking for all the tiles after seeing only some is about the same word.
   const sameWord = !startOnly && canShowMore() && hint;
-  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: hint });
+  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: lastHint });
   selectTiles([]);
   showHint(word, startOnly ? 1 : null);
   if (word) {
     hinted.add(word);
+    lastHint = word;
     const tiles = findPath(board, word);
     flashTiles(startOnly ? tiles.slice(0, 1) : tiles, 'hint');
     if (startOnly) sayHintStart();

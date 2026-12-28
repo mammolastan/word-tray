@@ -8,7 +8,8 @@ to install it. After the first visit it also works offline.
 - Type a word and press Enter, drag across tiles, or tap tiles and tap the last one again.
 - Hint highlights the tiles of a word you haven't found: words you keep missing in earlier
   rounds come first, then other everyday words. Working out
-  the word is up to you. Press it again for a different one.
+  the word is up to you. Press it again for a different one. When adding an s makes another
+  word, the shorter word is hinted first and the one with the s right after it.
 - First letter is a smaller hint: it marks a word's starting tile and shows how many letters
   the word has. It stays until you find the word. While it shows, +1 reveals the word's
   next tile, one per tap. Hint shows the rest of its tiles at once, without their order.

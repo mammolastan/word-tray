@@ -172,6 +172,59 @@ test('hints start with the words missed most, until they are found or used', () 
   assert.equal(pick(words, []), null);
 });
 
+// Hints until `count` are given. Words in `finds` are found as soon as they are hinted.
+function hintRun(words, count, { common = [], found = [], finds = [], weak, random = () => 0 } = {}) {
+  const state = { common: new Set(common), found: [...found], hinted: new Set(), weak, current: null };
+  return Array.from({ length: count }, () => {
+    const word = pickHint(words, state, random);
+    state.hinted.add(word);
+    state.current = word;
+    if (finds.includes(word)) state.found.push(word);
+    return word;
+  });
+}
+
+test('a word is hinted before its -s form, which comes right after it', () => {
+  const words = ['ferns', 'cat', 'fern', 'eat'];
+  // The -s form would be the usual choice, as an everyday word or one often missed.
+  assert.deepEqual(hintRun(words, 3, { common: ['ferns'] }), ['fern', 'ferns', 'cat']);
+  assert.deepEqual(hintRun(words, 3, { weak: new Map([['ferns', 3], ['cat', 1]]) }), ['fern', 'ferns', 'cat']);
+  // The -s form comes next even when other words would usually come first.
+  const common = ['fern', 'eat'];
+  const weak = new Map([['fern', 3], ['cat', 2]]);
+  assert.deepEqual(hintRun(words, 4, { common, weak }), ['fern', 'ferns', 'cat', 'eat']);
+  assert.deepEqual(hintRun(words, 4, { common, weak, finds: ['fern'] }), ['fern', 'ferns', 'cat', 'eat']);
+});
+
+test('an -s form is skipped once found, and has no priority if its base was found without a hint', () => {
+  const words = ['ferns', 'fern', 'cat', 'eat'];
+  const common = ['fern', 'cat', 'eat'];
+  assert.deepEqual(hintRun(words, 3, { common, found: ['ferns'] }), ['fern', 'cat', 'eat']);
+  assert.deepEqual(hintRun(words, 3, { common, found: ['fern'] }), ['cat', 'eat', 'ferns']);
+});
+
+test('chains of -s forms are hinted in order, from the earliest one left', () => {
+  assert.deepEqual(hintRun(['cat', 'nulls', 'null'], 3), ['cat', 'null', 'nulls']); // no last hint isn't "null"
+  const words = ['princess', 'princes', 'prince', 'cat'];
+  assert.deepEqual(hintRun(words, 4), ['prince', 'princes', 'princess', 'cat']);
+  assert.deepEqual(hintRun(words, 3, { found: ['prince'] }), ['princes', 'princess', 'cat']);
+});
+
+test('pairs stay in order when hints come round again, without repeating a word', () => {
+  assert.deepEqual(hintRun(['ferns', 'fern'], 6), ['fern', 'ferns', 'fern', 'ferns', 'fern', 'ferns']);
+  const words = ['ferns', 'cat', 'fern', 'eat', 'princess', 'prince', 'princes'];
+  for (const finds of [[], ['fern', 'princes']]) {
+    let n = 0;
+    const run = hintRun(words, 200, { finds, random: () => (n = (n + 0.37) % 1) });
+    assert.deepEqual([...run.slice(0, words.length)].sort(), [...words].sort());
+    run.forEach((word, i) => {
+      assert.notEqual(word, run[i - 1]);
+      const base = word.slice(0, -1);
+      if (words.includes(base) && !(finds.includes(base) && i >= words.length)) assert.equal(run[i - 1], base);
+    });
+  }
+});
+
 test('a found word fits a hint when it matches all that is shown', () => {
   const fits = (word, shown) => fitsHint(board, 'cater', findPath(board, word), shown);
   assert.ok(fits('crein', 1)); // same length and first tile
