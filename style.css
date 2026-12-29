@@ -210,7 +210,11 @@ button:disabled { cursor: default; opacity: .8; }
 /* One row even on a narrow phone: the buttons share its width instead of wrapping. */
 .during { flex-wrap: nowrap; }
 .during button { flex: auto; padding-inline: .25rem; white-space: nowrap; }
-/* Keeps its place while hidden, so End round never slides under a finger tapping it. */
+/* Ends the board at once, so it sits apart: in its own row, under Hint only.
+   One width for both of its labels. */
+.during + .during { margin-top: 1.75rem; }
+.during #end { flex: none; width: 6rem; }
+/* Keeps its place while hidden, so First letter never moves under a finger tapping it. */
 #more { min-width: 2.75rem; }
 #more.off { visibility: hidden; }
 /* The question when time runs out. It sits below the board, away from a finger tracing a word. */
