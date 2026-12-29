@@ -120,21 +120,23 @@ function possibleBases(word) {
   return /([^aeiou][^aeioush]|ss)$/.test(stem) ? [stem, `${stem}e`, changed] : [`${stem}e`, stem, changed];
 }
 
+/** The word in `dictionary` that this one adds a common ending to, or undefined if there is none. */
+export const baseOf = (word, dictionary) => possibleBases(word).find((base) => base.length >= MIN_LENGTH && dictionary.has(base));
+
 /**
  * The words made from the same base as `word`, itself included, in the order to hint them:
  * shortest first, then alphabetical, but with a word's -s form right after it. The base is the
  * shortest word reached by taking off endings. It doesn't have to be in `words`.
  */
 export function wordFamily(word, words, dictionary = new Set(words)) {
-  const baseOf = (w) => possibleBases(w).find((base) => base.length >= MIN_LENGTH && dictionary.has(base));
   const rootOf = (w) => {
-    const base = baseOf(w);
+    const base = baseOf(w, dictionary);
     return base ? rootOf(base) : w;
   };
   const root = rootOf(word);
   const family = words.filter((w) => rootOf(w) === root).sort((a, b) => a.length - b.length || (a < b ? -1 : 1));
-  const follows = (w) => w.endsWith('s') && family.includes(baseOf(w));
-  const withPlurals = (w) => [w, ...family.filter((v) => follows(v) && baseOf(v) === w).flatMap(withPlurals)];
+  const follows = (w) => w.endsWith('s') && family.includes(baseOf(w, dictionary));
+  const withPlurals = (w) => [w, ...family.filter((v) => follows(v) && baseOf(v, dictionary) === w).flatMap(withPlurals)];
   return family.filter((w) => !follows(w)).flatMap(withPlurals);
 }
 

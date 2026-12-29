@@ -4,6 +4,7 @@
 // compared between rounds, because some boards hold several times as many words as others.
 
 import { plural } from './dom.js';
+import { SIZE } from './game.js';
 
 export const WINDOW = 10; // rounds in each average
 const MIN_TO_COMPARE = 5; // fewer earlier rounds than this say too little to compare with
@@ -16,9 +17,10 @@ export const LENGTHS = ['3', '4', '5', '6+'];
  * `practice` lists why it doesn't count towards the trend; it is empty for a counted round.
  * `got` and `missed` hold everyday words only. A word found with a hint is still one to learn.
  * `pace` is how many words of any kind were found in each minute. Only counted rounds have it, and
- * rounds saved before it was added don't.
+ * rounds saved before it was added don't. `board` is there for looking at where words were missed;
+ * rounds saved before it was added don't have it either.
  */
-export function makeRound({ at, elapsed, words, found, foundTimes, hinted, common, finished, paused, replay }) {
+export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted, common, finished, paused, replay }) {
   if (!found.length) return null;
   const practice = [];
   if (replay) practice.push('replay');
@@ -34,6 +36,7 @@ export function makeRound({ at, elapsed, words, found, foundTimes, hinted, commo
     got: everyday.filter(unaided),
     missed: everyday.filter((w) => !unaided(w)),
     ...(practice.length ? {} : { pace: countByMinute(foundTimes) }),
+    ...(board ? { board: [...board] } : {}),
   };
 }
 
@@ -145,7 +148,9 @@ function readRound(raw) {
   if (!ok) return null;
   const round = { at: raw.at, practice: raw.practice, got: raw.got, missed: raw.missed };
   const paceOk = Array.isArray(raw.pace) && raw.pace.length === MINUTES && raw.pace.every((n) => Number.isInteger(n) && n >= 0);
-  return paceOk ? { ...round, pace: raw.pace } : round;
+  const boardOk = Array.isArray(raw.board) && raw.board.length === SIZE * SIZE
+    && raw.board.every((tile) => typeof tile === 'string' && /^([a-pr-z]|qu)$/.test(tile));
+  return { ...round, ...(paceOk ? { pace: raw.pace } : {}), ...(boardOk ? { board: raw.board } : {}) };
 }
 
 export const serialize = (history) => JSON.stringify({ app: 'word-tray', version: 1, rounds: history });

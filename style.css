@@ -290,6 +290,8 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
 .length strong { color: var(--ink); }
 .progress .speed { font-size: 1.75rem; line-height: 1.2; }
 .progress .after { margin-top: .5rem; }
+.progress .detail { margin-top: .5rem; }
+.progress .focus { margin-bottom: .25rem; font-size: 1.125rem; font-weight: 700; }
 .missed { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .5rem 1rem; margin: 0; padding: 0; list-style: none; }
 .missed li { color: var(--soft); }
 .missed strong { color: var(--ink); margin-right: .25rem; }

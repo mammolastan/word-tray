@@ -328,7 +328,8 @@ function stopTimer(text) {
 
 /** Saves the round as it stands and returns the line about it. */
 const record = (finished) => recordRound(makeRound({
-  at: startedAt, elapsed: Date.now() - startedAt, words: allWords, found, foundTimes, hinted, common, finished, paused: everPaused, replay,
+  at: startedAt, elapsed: Date.now() - startedAt, board, words: allWords, found, foundTimes, hinted, common, finished,
+  paused: everPaused, replay,
 }));
 
 /**

@@ -142,6 +142,28 @@ test('backups keep pace, and a damaged pace does not lose the round', () => {
   }
 });
 
+test('the board is saved with a round, as a copy', () => {
+  const board = ['qu', ...'abcdefghijklmno'];
+  const r = makeRound({ ...full, board });
+  const practice = makeRound({ ...full, board, paused: true });
+  const saved = [...board];
+  board[0] = 'x';
+  assert.deepEqual(r.board, saved);
+  assert.deepEqual(practice.board, saved);
+});
+
+test('backups keep the board, and rounds without one or with a damaged one still load', () => {
+  const board = ['qu', ...'abcdefghijklmno'];
+  const old = round(1, ['cat'], ['rate']);
+  const history = [old, { ...round(2, ['cat'], ['rate']), pace: [1, 0, 0], board }];
+  assert.deepEqual(parseHistory(serialize(history)), history);
+  assert.equal(JSON.parse(serialize(history)).version, 1);
+  for (const bad of [board.slice(1), [...board.slice(1), 'q'], [...board.slice(1), 'ab'], [...board.slice(1), ['a']], 'abc', null]) {
+    assert.deepEqual(parseHistory(serialize([{ ...old, board: bad }])), [old]);
+  }
+  assert.deepEqual(mergeHistory([old], history), history);
+});
+
 test('backups survive a round trip and merge without duplicates', () => {
   const a = [round(1, ['cat'], ['rate']), round(2, [], ['cat'], ['paused'])];
   const b = [round(2, [], ['cat'], ['paused']), round(3, ['cat'], [])];

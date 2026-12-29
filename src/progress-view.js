@@ -1,5 +1,6 @@
 // The Progress page, the line shown after a round, and saving history in this browser.
 import { $, el, plural, svg } from './dom.js';
+import { describePattern, findPatterns } from './patterns.js';
 import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
 
 const KEY = 'word-tray-history';
@@ -93,6 +94,36 @@ function headline(s) {
   }
   box.append(el('p', { className: 'change' }, change));
   return box;
+}
+
+/** One kind of word to work on, with any others that stand out behind a closed line. */
+function focusSection(history) {
+  const section = el('section', {}, el('h2', {}, 'What to work on'));
+  const { rounds, needed, focus, others } = findPatterns(history);
+  if (needed) {
+    section.append(el('p', {}, `Play ${needed} ${rounds ? 'more ' : ''}counted ${needed === 1 ? 'round' : 'rounds'} to start finding patterns in the words you miss.`));
+    return section;
+  }
+  if (!focus) {
+    section.append(
+      el('p', {}, 'Nothing stands out right now. No kind of word is clearly harder for you than your other words of the same length.'),
+      el('p', { className: 'soft detail' }, 'This is checked again after every counted round. Some patterns take 40 rounds or more to show.'));
+    return section;
+  }
+  const text = describePattern(focus);
+  section.append(
+    el('p', { className: 'focus' }, text.title),
+    el('p', {}, text.finding),
+    el('p', { className: 'detail' }, `Recent examples: ${text.examples}.`),
+    el('p', { className: 'detail' }, el('strong', {}, 'Habit to try: '), text.habit));
+  if (text.change) section.append(el('p', { className: 'soft detail' }, text.change));
+  if (others.length) {
+    section.append(el('details', {}, el('summary', {}, 'Show other patterns'), ...others.map((other) => {
+      const { title, finding, examples } = describePattern(other);
+      return el('p', { className: 'detail' }, el('strong', {}, `${title}. `), `${finding} Recent examples: ${examples}.`);
+    })));
+  }
+  return section;
 }
 
 function paceSection(s) {
@@ -281,9 +312,9 @@ export function drawProgress() {
   const body = [];
   if (s.recent === null) {
     body.push(el('p', { className: 'intro' },
-      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'));
+      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'), focusSection(history));
   } else {
-    body.push(headline(s), paceSection(s));
+    body.push(headline(s), focusSection(history), paceSection(s));
     if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
     body.push(lengthSection(s));
   }
