@@ -287,7 +287,6 @@ test('a hint never shows the last tile of a word', () => {
 });
 
 test('a hint says how long the word is, and only the start that is shown', () => {
-  assert.equal(describeHint(board, 'cater'), 'Hint: these tiles make a word of 5 letters.');
   assert.equal(describeHint(board, 'cater', 1), 'Hint: 5 letters, starting with C.');
   assert.equal(describeHint(board, 'cater', 3), 'Hint: 5 letters, starting with CAT.');
   assert.equal(describeHint(board, 'quei', 1), 'Hint: 4 letters, starting with QU.');
@@ -300,8 +299,6 @@ test('a found word fits a hint when it matches all that is shown', () => {
   assert.ok(!fits('cat', 1)); // another length
   assert.ok(fits('catei', 4));
   assert.ok(!fits('catei', 5));
-  assert.ok(fits('crate', null)); // the same tiles in another order
-  assert.ok(!fits('catei', null));
   // Length counts letters, so the Qu tile is two.
   assert.ok(fitsHint(board, 'quel', findPath(board, 'quei'), 2));
   assert.ok(!fitsHint(board, 'quel', findPath(board, 'quein'), 2));

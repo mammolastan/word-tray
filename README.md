@@ -8,34 +8,34 @@ to install it. After the first visit it also works offline.
 - Drag across tiles, or tap tiles and tap the last one again.
 - With a physical keyboard, just type: the tiles light up as you go. Enter enters the word,
   Backspace removes a letter and Escape clears it.
-- Hint highlights the tiles of a word you haven't found: words you keep missing in earlier
-  rounds come first, then other everyday words. Working out
-  the word is up to you. Press it again for a different one. Words made from the
-  same base with a common ending, such as bake, bakes, baked, baker and baking, are hinted one
-  after another, the base first.
-- First letter is a smaller hint: it marks a word's starting tile and shows how many letters
-  the word has. The button then turns into +1, which reveals the word's next tile, one per tap,
-  and stops before the last one. It turns back into First letter when you find the word or use
-  Hint. Until +1 stops, Hint shows all of the same word's tiles, without their order. After
-  that, it moves on to a new word.
-- What a hint shows is also written under the hint buttons. It stays there until you find the word
-  or ask for another hint. Messages about the words you enter have their own line, under the board.
-- When you seem stuck, a short nudge appears where hints do, and stays until you find a new word or
-  another nudge or hint replaces it. It never names the word it is about, and it isn't a hint, so
-  the round still counts. Turn nudges off or on under Nudges on the Progress page.
+- Hint writes a short hint under the buttons, such as "There are still words that start with L."
+  It never names a word or marks a tile, so the round still counts. Press it again for a different
+  one. Once all have been shown, they come round again, oldest first.
+- First letter says more: it marks a word's starting tile and shows how many letters the word has.
+  The button then turns into +1, which reveals the word's next tile, one per tap, and stops before
+  the last one. It turns back into First letter when you find the word. Words you keep missing in
+  earlier rounds come first, then other everyday words. Words made from the same base with a common
+  ending, such as bake, bakes, baked, baker and baking, come one after another, the base first.
+  Using it makes the round practice.
+- What First letter shows is written in the same place as other hints. If Hint replaces that line, it
+  comes back when you press +1 or find another word. Messages about the words you enter have their
+  own line, under the board.
+- When you seem stuck, a short nudge of the same kind appears by itself. Hints and nudges stay until
+  you find a new word or another replaces them. Turn nudges off or on under Nudges on the Progress
+  page. Hint works either way.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,
   or View summary to finish.
 - When you finish or end the round, every word on the board is listed, shortest first and then
-  by starting tile. Words you found with a hint, in the 3 minutes or after, have their own group.
+  by starting tile. Words you found with First letter, in the 3 minutes or after, have their own group.
   They still count in your score. Select a word to see its path, or use Previous and Next to go
-  through the words you missed or found with a hint.
+  through the words you missed or found with First letter.
 
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,
-without hints or pausing, count, and only what you did in the 3 minutes: a round is saved the
-moment time runs out, so words and hints after that don't change it. It also shows pace: words
+without First letter or pausing, count, and only what you did in the 3 minutes: a round is saved the
+moment time runs out, so words and First letter after that don't change it. It also shows pace: words
 of any kind found per minute, and in each minute of the round. Each player's history stays in
 their own browser; there are no accounts, and nothing is sent anywhere. Backups can be saved
 and restored as a file.
@@ -46,7 +46,7 @@ improving. It looks for longer forms of words you found (tend, tender), rearrang
 (eat, tea), endings, letter groups such as sh and ea, and starting letters. It needs 10 counted
 rounds, uses the last 60, and says so when nothing stands out. Any other clear patterns are under
 Show other patterns. Each round's board is saved too, for looking at path shapes later, and so are
-the nudges that came in the 3 minutes, for looking at whether they help.
+the nudges that came by themselves in the 3 minutes, for looking at whether they help.
 
 Solve a screenshot reads the board from a picture of a word game and lists its words. The
 picture is read on the device and never uploaded. It handles grids of 2 to 10 rows and columns
@@ -87,8 +87,12 @@ round. There are four kinds, all about everyday words still on the board:
 - There are still words that start with S.
 - You haven't used the bottom left corner. (Or another corner, or an outer row or column.)
 
+Hint gives these too, whenever it is pressed. A nudge doesn't repeat what Hint has said, and waits
+at least 20 seconds after it. With only less common words left there are no nudges, but Hint
+says so, with a letter one starts with.
+
 One that fits the focus under What to work on comes first; otherwise the kinds take turns. There are
-none while a word is being entered, a hint is showing, the timer is paused, or the page is hidden,
+none while a word is being entered, a First letter hint is showing, the timer is paused, or the page is hidden,
 nor in the last 10 seconds. After three with no touch or key press they stop until the next one.
 The limits are at the top of `src/nudges.js`. Further down is a list of words that only look like longer
 forms, such as letter and let.

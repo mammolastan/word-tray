@@ -2,7 +2,7 @@ import {
   MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, describeHint, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
-import { pickNudge, watchPlayer } from './nudges.js';
+import { pickNudge, pickWrittenHint, watchPlayer } from './nudges.js';
 import { findPatterns } from './patterns.js';
 import { describeRound, makeRound, weakWords } from './progress.js';
 import { loadHistory, nudgesOn, recordRound, setUpProgress } from './progress-view.js';
@@ -10,7 +10,7 @@ import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
 
 const ROUND_SECONDS = 180;
-const DOUBLE_TAP = 400; // milliseconds in which a second tap on First letter is taken for a slip
+const DOUBLE_TAP = 400; // milliseconds in which a second tap on Hint or First letter is taken for a slip
 const grid = $('grid');
 
 let dictionary;
@@ -22,11 +22,12 @@ let allWords = []; // every word on this board
 let found = [];
 let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
-let hint = null; // the word being hinted at
-let hintShown = null; // how many of its tiles are shown, in order, or null when Hint shows them all
+let hint = null; // the word First letter is hinting at
+let hintShown = 0; // how many of its tiles are shown, in order
 let hintedAt = 0; // when First letter was last pressed
-let lastHint = null; // the last word hinted at, kept after it is found
-let hinted = new Set(); // every word hinted at this round
+let askedAt = 0; // when Hint last gave a written hint
+let lastHint = null; // the last word First letter hinted at, kept after it is found
+let hinted = new Set(); // every word First letter hinted at this round
 let weak = new Map(); // words this player keeps missing, which hints favor
 let entry = ''; // the letters of the word being entered
 let path = []; // its tiles, or none if the letters typed can't be traced
@@ -42,6 +43,7 @@ let ticker;
 let watch = null; // follows the player during a round, to notice when they are stuck
 let watcher; // its interval, which goes on in extra time
 let nudges = []; // those given this round, and when, in milliseconds from the start
+let given = []; // the nudges and the written hints this round, in order
 let used = new Set(); // tiles of every word entered this round
 let focus = null; // the kind of word to work on
 let drag = null;
@@ -156,17 +158,16 @@ function selectTiles(next) {
 }
 
 /**
- * Marks the tiles of a word, or only its first `count` tiles, with the word's length on the first,
- * and says so in the hint line. Without a word, it clears the hint, or a nudge.
+ * Marks the first `count` tiles of a word, with the word's length on the first, and says so in the
+ * hint line. Without a word, it clears whatever is there, a nudge or a written hint included.
  */
-function showHint(word, count = null) {
+function showHint(word, count = 0) {
   hint = word;
-  hintShown = word ? count : null;
-  const tiles = word ? findPath(board, word) : [];
-  const shown = tiles.slice(0, hintShown ?? tiles.length);
+  hintShown = word ? count : 0;
+  const shown = word ? findPath(board, word).slice(0, hintShown) : [];
   [...grid.children].forEach(({ firstChild: tile }, i) => {
     tile.classList.toggle('hint', shown.includes(i));
-    if (hintShown && i === tiles[0]) tile.dataset.length = word.length;
+    if (i === shown[0]) tile.dataset.length = word.length;
     else delete tile.dataset.length;
   });
   sayClue(word ? describeHint(board, word, hintShown) : '');
@@ -176,7 +177,7 @@ function showHint(word, count = null) {
 /** First letter turns into +1 until its word is found or the hint is over. At the last step, +1 stays but is off. */
 function drawFirst() {
   const button = $('first');
-  const active = hintShown !== null;
+  const active = hint !== null;
   button.textContent = active ? '+1' : 'First letter';
   if (active) button.setAttribute('aria-label', 'Show one more tile');
   else button.removeAttribute('aria-label');
@@ -185,7 +186,7 @@ function drawFirst() {
 }
 
 /** Whether a First letter hint is showing that +1 can add to. */
-const hasMore = () => hintShown !== null && canShowMore(board, hint, hintShown);
+const hasMore = () => hint !== null && canShowMore(board, hint, hintShown);
 
 // ---- Board cues ----
 // Each message about a word has a matching cue on the board.
@@ -241,6 +242,7 @@ function startRound(nextBoard, isReplay = false) {
   weak = weakWords(history);
   focus = findPatterns(history).focus?.id ?? null;
   nudges = [];
+  given = [];
   used = new Set();
   found = [];
   foundTimes = [];
@@ -301,31 +303,54 @@ async function keepScreenOn() {
 }
 document.addEventListener('visibilitychange', keepScreenOn);
 
-function giveHint(startOnly) {
-  // Asking for all the tiles after seeing only some is about the same word.
-  const sameWord = !startOnly && hasMore() && hint;
-  const word = sameWord || pickHint(allWords, { common, found, hinted, weak, current: lastHint, dictionary });
-  selectTiles([]);
-  showHint(word, startOnly ? 1 : null);
-  if (word) {
-    hinted.add(word);
-    lastHint = word;
-    const tiles = findPath(board, word);
-    flashTiles(startOnly ? tiles.slice(0, 1) : tiles, 'hint');
-  } else {
-    showBubble('All found!', 'good', []);
-    say('No words left. You found them all.', 'good');
-  }
+/** What nudges and written hints are picked from. */
+const roundNow = () => ({ board, words: allWords, common, dictionary, found, used });
+
+/**
+ * Writes a hint of the same kinds as the nudges. It gives no word away, so the round still counts.
+ * A First letter hint stays on the board, and so does any word being entered.
+ */
+function giveHint({ timeStamp }) {
   focusBoard();
+  if (timeStamp - askedAt <= DOUBLE_TAP) return;
+  askedAt = timeStamp;
+  const next = pickWrittenHint(roundNow(), { given, focus });
+  if (!next) {
+    sayNoneLeft();
+    return;
+  }
+  given.push(next);
+  watch.nudged(Date.now()); // so that a nudge doesn't replace it right away
+  sayClue(next.text);
+}
+
+function giveFirst() {
+  const word = pickHint(allWords, { common, found, hinted, weak, current: lastHint, dictionary });
+  if (!word) {
+    sayNoneLeft();
+    return;
+  }
+  selectTiles([]);
+  showHint(word, 1);
+  hinted.add(word);
+  lastHint = word;
+  flashTiles(findPath(board, word).slice(0, 1), 'hint');
+}
+
+function sayNoneLeft() {
+  selectTiles([]);
+  showBubble('All found!', 'good', []);
+  say('No words left. You found them all.', 'good');
 }
 
 /** Gives a First letter hint, or shows one more tile of the one already there. */
 function pressFirst({ timeStamp }) {
-  if (hintShown === null) {
+  if (hint === null) {
     hintedAt = timeStamp;
-    giveHint(true);
-  } else if (hasMore() && timeStamp - hintedAt > DOUBLE_TAP) {
-    showMore();
+    giveFirst();
+  } else if (timeStamp - hintedAt > DOUBLE_TAP) {
+    if (hasMore()) showMore();
+    else showHint(hint, hintShown); // no more tiles, but a written hint may have replaced its line
   }
   focusBoard(); // even if the press did nothing
 }
@@ -357,11 +382,12 @@ function nudge() {
     left: timed ? Infinity : endsAt - now,
   });
   if (!stuck) return;
-  const next = pickNudge({ board, words: allWords, common, dictionary, found, used }, { given: nudges, focus });
+  const next = pickNudge(roundNow(), { given, focus });
   if (!next) {
     watch.restart(now); // nothing new to say, so look again later
     return;
   }
+  given.push(next);
   nudges.push({ kind: next.kind, key: next.key, at: now - startedAt });
   watch.nudged(now);
   sayClue(next.text);
@@ -397,8 +423,7 @@ function timeUp() {
   $('timer').classList.add('over');
   timed = { count: found.length, progressLine: record(true) };
   drag = null;
-  sayClue('');
-  setPhase('timeup');
+  setPhase('timeup'); // this hides the hint line, which is still there after Keep playing
   wakeLock?.release(); // an unanswered question shouldn't keep the screen on
   settleChoice();
   // Focus goes to the question, not to a button, so that Enter can't answer it by accident.
@@ -419,7 +444,6 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) {
 function keepPlaying() {
   setPhase('playing');
   $('end').textContent = 'View summary';
-  showHint(hint, hintShown); // a hint is still on the board, so its line comes back
   say('No time limit now. Take your time.');
   focusBoard();
   keepScreenOn();
@@ -446,7 +470,7 @@ function say(text, tone = '') {
   if (text) watch?.said(Date.now());
 }
 
-/** Shows a hint or a nudge. It has its own line, so that what happens next doesn't replace it. */
+/** Shows a hint or a nudge, in place of the last one. It has its own line, so that what happens next doesn't replace it. */
 const sayClue = (text) => { $('clue').textContent = text; };
 
 function showScore() {
@@ -474,8 +498,9 @@ function submit() {
     showScore();
     drawFound();
     say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
-    if (!hint || word === hint) showHint(null); // any new word ends a nudge, but only its own word ends a hint
-    else if (fitsHint(board, hint, tiles, hintShown)) {
+    // Any new word ends a nudge or a written hint. Only its own word ends a First letter hint, whose line comes back.
+    showHint(word === hint ? null : hint, hintShown);
+    if (hint && fitsHint(board, hint, tiles, hintShown)) {
       say(`${name} counts, but isn't the hint.`, 'good');
     }
     showBubble(`+${scoreWord(word)}`, 'good', tiles);
@@ -520,7 +545,7 @@ function wordButton(word) {
   return button;
 }
 
-/** Selects the next word missed or found with a hint, or the previous one when `step` is -1, going round at the ends. */
+/** Selects the next word missed or found with First letter, or the previous one when `step` is -1, going round at the ends. */
 function stepReview(step) {
   const buttons = [...$('words').querySelectorAll('[aria-pressed]')];
   const current = buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
@@ -559,7 +584,7 @@ function drawReview(progressLine) {
     progressLine,
   ];
   if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
-  if (helped.length) sections.push(group('Words you found with a hint', helped));
+  if (helped.length) sections.push(group('Words you found with First letter', helped));
   if (alone.length) sections.push(group('Words you found', alone));
   if (missedRare.length) sections.push(group('Less common words you missed', missedRare));
   if (notWords.length) {
@@ -753,7 +778,7 @@ $('rescan').addEventListener('click', () => $('shot').click());
 $('shot').addEventListener('change', openScreenshot);
 $('done').addEventListener('click', closeScan);
 $('timer').addEventListener('click', togglePause);
-$('hint').addEventListener('click', () => giveHint(false));
+$('hint').addEventListener('click', giveHint);
 $('first').addEventListener('click', pressFirst);
 $('end').addEventListener('click', endRound);
 $('keep').addEventListener('click', keepPlaying);

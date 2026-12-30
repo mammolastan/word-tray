@@ -195,7 +195,7 @@ test('the summary says how many words came after time ran out', () => {
   const r = { found: 3, words: 40, score: 1, total: 60 };
   assert.equal(describeRound(r), 'You found 3 of 40 words and scored 1 of 60 points.');
   assert.match(describeRound({ ...r, late: 1 }), / 1 word came after time ran out and isn't part of your progress\.$/);
-  assert.match(describeRound({ ...r, late: 2, helped: 1 }), / 2 words came after time ran out and aren't part of your progress\. Hints helped with 1\.$/);
+  assert.match(describeRound({ ...r, late: 2, helped: 1 }), / 2 words came after time ran out and aren't part of your progress\. First letter helped with 1\.$/);
 });
 
 test('nudges are saved with when they came and how long the next word took', () => {

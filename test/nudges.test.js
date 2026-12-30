@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { findPath, parseWordList, rollBoard, solve } from '../src/game.js';
-import { LIMITS, findNudges, pickNudge, watchPlayer } from '../src/nudges.js';
+import { LIMITS, findNudges, pickNudge, pickWrittenHint, watchPlayer } from '../src/nudges.js';
 
 const list = (name) => parseWordList(readFileSync(new URL(`../words/${name}.txt`, import.meta.url), 'utf8'));
 const dictionary = list('enable1');
@@ -193,4 +193,82 @@ test('on rolled boards every nudge is true, short, and names no word left to fin
     }
   }
   assert.deepEqual([...kinds].sort(), ['area', 'longer', 'rearranged', 'start']);
+});
+
+// ---- Hint ----
+
+/** What Hint says when pressed `count` times. */
+function press(state, count, { given = [], random = seeded(5) } = {}) {
+  return Array.from({ length: count }, () => {
+    const next = pickWrittenHint(state, { given }, random);
+    given.push(next);
+    return next;
+  });
+}
+
+test('Hint says everything once, automatic nudges included, then goes round, oldest first', () => {
+  const state = round(['tend', 'end']);
+  const all = findNudges(state).map((n) => n.key).sort();
+  assert.ok(all.length > 4);
+  const nudge = pickNudge(state, { given: [] }, seeded(9));
+  const keys = [nudge, ...press(state, all.length * 3 - 1, { given: [nudge] })].map((n) => n.key);
+  const first = keys.slice(0, all.length);
+  assert.deepEqual([...first].sort(), all);
+  assert.deepEqual(keys, [...first, ...first, ...first]);
+});
+
+test('Hint goes on to something new when a found word makes it possible', () => {
+  const state = { board, words: ['eat', 'tea', 'ten'], common, dictionary, found: [], used: new Set() };
+  const given = [];
+  press(state, 5, { given });
+  assert.deepEqual(new Set(given.map((n) => n.key)), new Set(['start:e', 'start:t']));
+  assert.equal(press({ ...state, found: ['eat'] }, 1, { given })[0].key, 'rearranged:aet');
+});
+
+test('with one thing to say, Hint says it again', () => {
+  const state = { board, words: ['sir'], common, dictionary, found: [], used: new Set() };
+  assert.deepEqual(press(state, 3).map((n) => n.key), ['start:s', 'start:s', 'start:s']);
+});
+
+test('with only less common words left, Hint says so, with a letter one starts with', () => {
+  const rare = words.filter((w) => !common.has(w));
+  const say = (left, count) => press({ board, words: [...everyday, ...left], common, dictionary, found: everyday, used: new Set() }, count).map((n) => n.text);
+  const [one] = rare;
+  const letter = one[0].toUpperCase();
+  assert.deepEqual(say([one], 2), Array(2).fill(`Only one less common word is left. It starts with ${letter}.`));
+  const other = rare.find((w) => w[0] !== one[0]);
+  assert.deepEqual(say([one, other], 2).sort(), [one, other].map((w) => `Only less common words are left. One starts with ${w[0].toUpperCase()}.`).sort());
+  const same = rare.find((w) => w !== one && w[0] === one[0]);
+  assert.deepEqual(say([one, same], 1), [`Only less common words are left. Some start with ${letter}.`]);
+  const letters = new Set(rare.map((w) => w[0])).size;
+  assert.equal(new Set(say(rare, letters)).size, letters);
+});
+
+test('with no words left, Hint has nothing to say', () => {
+  assert.equal(pickWrittenHint(round(words), { given: [] }), null);
+});
+
+test('through whole rounds, what Hint says is true of the words left, and never repeats the last one if it can', () => {
+  const random = seeded(21);
+  for (let i = 0; i < 6; i++) {
+    const rolled = rollBoard(random);
+    const all = solve(rolled, dictionary);
+    const state = { board: rolled, words: all, common, dictionary, found: [], used: new Set() };
+    const given = [];
+    while (state.found.length < all.length) {
+      const [next] = press(state, 1, { given, random });
+      const left = all.filter((w) => !state.found.includes(w));
+      const everydayLeft = left.some((w) => common.has(w));
+      assert.equal(next.kind === 'rare', !everydayLeft);
+      assert.ok(next.words.length && next.words.every((w) => left.includes(w) && common.has(w) === everydayLeft), next.text);
+      const named = (next.text.match(/\b[A-Z]{3,}\b/g) ?? []).map((w) => w.toLowerCase());
+      assert.ok(named.every((w) => state.found.includes(w)), next.text);
+      assert.ok(next.text.length <= 56, next.text);
+      if (next.key === given.at(-2)?.key && everydayLeft) assert.equal(findNudges(state).length, 1);
+      const word = left[Math.floor(random() * left.length)];
+      state.found.push(word);
+      findPath(rolled, word).forEach((t) => state.used.add(t));
+    }
+    assert.equal(pickWrittenHint(state, { given }), null);
+  }
 });

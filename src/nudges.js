@@ -1,4 +1,5 @@
-// Notices when the player seems stuck, and picks one short line to get them going again.
+// Notices when the player seems stuck, and picks one short line to get them going again. The Hint
+// button gives the same kind of line.
 // No browser code, and times are passed in, so it can be tested in Node.
 //
 // A nudge points at a way of looking, not at a word: it is always true for the board at that
@@ -143,6 +144,18 @@ export function findNudges({ board, words, common, dictionary, found, used }) {
   return [...nudges.values()];
 }
 
+/** What Hint can say once only less common words are left: one line for each letter they start with. */
+function findRare({ words, found }) {
+  const left = words.filter((w) => !found.includes(w));
+  return [...new Set(left.map((w) => w[0]))].map((first) => {
+    const starting = left.filter((w) => w[0] === first);
+    const letter = first === 'q' ? 'QU' : first.toUpperCase();
+    const text = left.length === 1 ? `Only one less common word is left. It starts with ${letter}.`
+      : `Only less common words are left. ${starting.length > 1 ? 'Some start' : 'One starts'} with ${letter}.`;
+    return { kind: 'rare', key: `rare:${first}`, words: starting, text };
+  });
+}
+
 /** Whether a nudge practices the pattern the player is working on, by its id in patterns.js. */
 function fitsFocus({ kind, words }, focus) {
   if (!focus) return false;
@@ -156,8 +169,24 @@ function fitsFocus({ kind, words }, focus) {
  * One that fits the focus comes first. Otherwise the kinds take turns.
  */
 export function pickNudge(round, { given, focus = null }, random = Math.random) {
+  return pickFresh(findNudges(round), { given, focus }, random);
+}
+
+/**
+ * Picks what Hint says, or null if no words are left. Like a nudge, but when there is nothing new it
+ * goes round again, starting with the one given longest ago. `given` has an entry for each time one was given.
+ */
+export function pickWrittenHint(round, { given, focus = null }, random = Math.random) {
+  const everyday = findNudges(round);
+  const options = everyday.length ? everyday : findRare(round);
+  if (!options.length) return null;
+  const lastGiven = ({ key }) => given.findLastIndex((g) => g.key === key);
+  return pickFresh(options, { given, focus }, random) ?? options.reduce((a, b) => (lastGiven(b) < lastGiven(a) ? b : a));
+}
+
+function pickFresh(all, { given, focus }, random) {
   const pick = (list) => list[Math.floor(random() * list.length)];
-  const fresh = findNudges(round).filter((n) => !given.some((g) => g.key === n.key));
+  const fresh = all.filter((n) => !given.some((g) => g.key === n.key));
   if (!fresh.length) return null;
   const fitting = fresh.filter((n) => fitsFocus(n, focus));
   const pool = fitting.length ? fitting : fresh;

@@ -56,7 +56,7 @@ const REASON_TEXT = {
   replay: 'you had played this board before',
   ended: 'you ended it early',
   paused: 'you paused the timer',
-  hint: 'you used a hint',
+  hint: 'you used First letter',
 };
 
 /** Saves a round from makeRound and returns the line that says how it went. */
@@ -277,7 +277,7 @@ function missedSection(s) {
     return section;
   }
   section.append(
-    el('p', { className: 'soft' }, 'How often you found each word when it was on the board. Words found with a hint count as missed.'),
+    el('p', { className: 'soft' }, 'How often you found each word when it was on the board. Words found with First letter count as missed.'),
     el('ul', { className: 'missed' }, ...s.missedWords.map((w) =>
       el('li', {}, el('strong', {}, w.word), ` ${w.got} of ${w.got + w.missed}`))));
   return section;
@@ -340,7 +340,7 @@ export function drawProgress() {
   const body = [];
   if (s.recent === null) {
     body.push(el('p', { className: 'intro' },
-      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'), focusSection(history), nudgeSection());
+      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without First letter or pausing.'), focusSection(history), nudgeSection());
   } else {
     body.push(headline(s), focusSection(history), nudgeSection(), paceSection(s));
     if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
@@ -350,7 +350,7 @@ export function drawProgress() {
   body.push(backupSection(history));
   if (history.length) {
     body.push(el('p', { className: 'soft' },
-      `${plural(s.counted, 'counted round')} and ${plural(s.practice, 'practice round')} so far. Rounds with hints, pausing, an early end or a replayed board are practice.`));
+      `${plural(s.counted, 'counted round')} and ${plural(s.practice, 'practice round')} so far. Rounds with First letter, pausing, an early end or a replayed board are practice.`));
   }
   $('progress').replaceChildren(
     el('header', {}, el('h1', {}, 'Your progress'), el('a', { className: 'button', href: '#' }, 'Back to the game')),

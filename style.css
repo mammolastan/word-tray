@@ -114,7 +114,7 @@ input.tile {
 }
 input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well); }
 .tile.unsure { outline: .09em dashed var(--bad-mark); outline-offset: -.13em; }
-/* A hint marks which tiles to use, but not their order. */
+/* The start of a First letter hint's word. */
 .tile.hint { background: #ffeeb8; outline: .07em dashed var(--trace); outline-offset: -.13em; }
 .tile[data-length] { position: relative; }
 .tile[data-length]::after {
@@ -168,7 +168,7 @@ body:not([data-phase="playing"]) .keys { display: none; }
 :is([data-phase="review"], [data-phase="scan"]) .trace { opacity: .75; }
 [data-phase]:is([data-phase="review"], [data-phase="scan"]) .trace polyline { stroke: #fff; stroke-width: 7; opacity: .9; }
 .board { position: relative; }
-/* Steps through the words missed or found with a hint. Stacked beside the board here; one on each side of it on a phone. */
+/* Steps through the words missed or found with First letter. Stacked beside the board here; one on each side of it on a phone. */
 .step { position: absolute; right: 0; width: 5.5rem; min-height: 2.75rem; padding: .25rem; }
 .previous { bottom: calc(50% + .25rem); }
 .next { top: calc(50% + .25rem); }

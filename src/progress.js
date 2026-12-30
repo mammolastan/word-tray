@@ -48,7 +48,7 @@ export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted
 export function describeRound({ found, words, score, total, helped = 0, late = 0 }) {
   const parts = [`You found ${found} of ${plural(words, 'word')} and scored ${score} of ${plural(total, 'point')}.`];
   if (late) parts.push(`${plural(late, 'word')} came after time ran out and ${late === 1 ? "isn't" : "aren't"} part of your progress.`);
-  if (helped) parts.push(`Hints helped with ${helped}.`);
+  if (helped) parts.push(`First letter helped with ${helped}.`);
   return parts.join(' ');
 }
 
