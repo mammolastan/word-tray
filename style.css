@@ -205,7 +205,7 @@ button:disabled { cursor: default; opacity: .8; }
   display: grid;
   align-content: center;
   min-height: calc(2.6em + .75rem);
-  margin: .5rem 0;
+  margin: .5rem 0 1rem;
   padding: .375rem .75rem;
   border-radius: .75rem;
   background: #ffeeb8;
@@ -223,7 +223,7 @@ body:not([data-phase="playing"]) .clue { display: none; }
 #first[aria-disabled="true"] { border-color: var(--line); cursor: default; opacity: .45; }
 /* Ends the board at once, so it sits apart: in its own row, below the hint line and under Hint only.
    One width for both of its labels. */
-.during #end { flex: none; width: 6rem; }
+.during #end { flex: none; width: 8rem; }
 /* The question when time runs out. It sits below the board, away from a finger tracing a word. */
 .choice { margin-top: 1.25rem; outline: none; }
 .choice p { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; }

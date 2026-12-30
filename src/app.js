@@ -418,7 +418,7 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) {
 
 function keepPlaying() {
   setPhase('playing');
-  $('end').textContent = 'See words';
+  $('end').textContent = 'View summary';
   showHint(hint, hintShown); // a hint is still on the board, so its line comes back
   say('No time limit now. Take your time.');
   focusBoard();
