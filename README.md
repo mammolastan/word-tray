@@ -14,9 +14,10 @@ to install it. After the first visit it also works offline.
   same base with a common ending, such as bake, bakes, baked, baker and baking, are hinted one
   after another, the base first.
 - First letter is a smaller hint: it marks a word's starting tile and shows how many letters
-  the word has. It stays until you find the word. +1 reveals the word's next tile, one per
-  tap, and stops before the last one. Until then, Hint shows the rest of its tiles at once,
-  without their order.
+  the word has. The button then turns into +1, which reveals the word's next tile, one per tap,
+  and stops before the last one. It turns back into First letter when you find the word or use
+  Hint. Until +1 stops, Hint shows all of the same word's tiles, without their order. After
+  that, it moves on to a new word.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,

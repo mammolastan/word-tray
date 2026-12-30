@@ -8,6 +8,7 @@ import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
 
 const ROUND_SECONDS = 180;
+const DOUBLE_TAP = 400; // milliseconds in which a second tap on First letter is taken for a slip
 const grid = $('grid');
 
 let dictionary;
@@ -21,6 +22,7 @@ let foundTimes = []; // when each was found, in milliseconds from the start
 let notWords = []; // traceable guesses that aren't in the dictionary
 let hint = null; // the word being hinted at
 let hintShown = null; // how many of its tiles are shown, in order, or null when Hint shows them all
+let hintedAt = 0; // when First letter was last pressed
 let lastHint = null; // the last word hinted at, kept after it is found
 let hinted = new Set(); // every word hinted at this round
 let weak = new Map(); // words this player keeps missing, which hints favor
@@ -157,7 +159,18 @@ function showHint(word, count = null) {
     if (hintShown && i === tiles[0]) tile.dataset.length = word.length;
     else delete tile.dataset.length;
   });
-  $('more').classList.toggle('off', !hasMore());
+  drawFirst();
+}
+
+/** First letter turns into +1 until its word is found or the hint is over. At the last step, +1 stays but is off. */
+function drawFirst() {
+  const button = $('first');
+  const active = hintShown !== null;
+  button.textContent = active ? '+1' : 'First letter';
+  if (active) button.setAttribute('aria-label', 'Show one more tile');
+  else button.removeAttribute('aria-label');
+  // Not the disabled property, which would drop the focus if it is on the button.
+  button.setAttribute('aria-disabled', String(active && !hasMore()));
 }
 
 /** Whether a First letter hint is showing that +1 can add to. */
@@ -290,13 +303,22 @@ function giveHint(startOnly) {
   focusBoard();
 }
 
+/** Gives a First letter hint, or shows one more tile of the one already there. */
+function pressFirst({ timeStamp }) {
+  if (hintShown === null) {
+    hintedAt = timeStamp;
+    giveHint(true);
+  } else if (hasMore() && timeStamp - hintedAt > DOUBLE_TAP) {
+    showMore();
+  }
+  focusBoard(); // even if the press did nothing
+}
+
 /** Adds the next tile to a First letter hint. Any word being entered is left alone. */
 function showMore() {
-  if (phase() !== 'playing' || !hasMore()) return;
   showHint(hint, hintShown + 1);
   flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
   sayHintStart();
-  focusBoard();
 }
 
 function sayHintStart() {
@@ -685,8 +707,7 @@ $('shot').addEventListener('change', openScreenshot);
 $('done').addEventListener('click', closeScan);
 $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', () => giveHint(false));
-$('first').addEventListener('click', () => giveHint(true));
-$('more').addEventListener('click', showMore);
+$('first').addEventListener('click', pressFirst);
 $('end').addEventListener('click', endRound);
 $('keep').addEventListener('click', keepPlaying);
 $('see').addEventListener('click', endRound);
