@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
+  DICE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -57,6 +57,16 @@ test('the Qu tile counts as two letters and never as a lone q', () => {
   assert.equal(findPath(b, 'qit'), null);
   assert.equal(wordFromPath(b, [0, 1, 2]), 'quit');
   assert.equal(scoreWord('quit'), 1);
+});
+
+test('a typed q lights the Qu tile before its u is typed', () => {
+  assert.deepEqual(findTyped(board, 'q'), [9]);
+  assert.deepEqual(findTyped(board, 'qu'), [9]);
+  assert.deepEqual(findTyped(board, 'eq'), [5, 9]);
+  assert.deepEqual(findTyped(board, 'cat'), [0, 1, 2]);
+  assert.equal(findTyped(board, 'qi'), null);
+  assert.equal(findTyped(board, 'cq'), null);
+  assert.equal(findTyped(board, ''), null);
 });
 
 test('standard scoring', () => {

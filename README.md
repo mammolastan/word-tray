@@ -5,7 +5,9 @@ A single-player word game for practicing Boggle-style boards.
 Play it at https://mammolastan.github.io/word-tray/. On a phone, use "Add to Home Screen"
 to install it. After the first visit it also works offline.
 
-- Type a word and press Enter, drag across tiles, or tap tiles and tap the last one again.
+- Drag across tiles, or tap tiles and tap the last one again.
+- With a physical keyboard, just type: the tiles light up as you go. Enter enters the word,
+  Backspace removes a letter and Escape clears it.
 - Hint highlights the tiles of a word you haven't found: words you keep missing in earlier
   rounds come first, then other everyday words. Working out
   the word is up to you. Press it again for a different one. Words made from the

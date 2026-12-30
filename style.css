@@ -140,6 +140,11 @@ input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well);
   stroke-linejoin: round;
   opacity: .55;
 }
+/* Where the focus rests while typing with a keyboard, shown as a ring round the board. The letters stay
+   outside it, so a screen reader can still read them. Touch screens don't need it. */
+.keys { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+body:not([data-phase="playing"]) .keys { display: none; }
+@media not (pointer: fine) { .keys { display: none; } }
 /* The result of a word, shown briefly over the board. app.js animates it. */
 .bubble {
   position: absolute;
@@ -189,20 +194,6 @@ button:disabled { cursor: default; opacity: .8; }
 :focus-visible { outline: 3px solid var(--trace); outline-offset: 2px; }
 .cover .primary { font-size: 1.25rem; padding: .875rem 1.75rem; }
 
-.entry { display: flex; gap: .5rem; margin-top: 1.25rem; }
-.entry input {
-  flex: 1;
-  min-width: 0;
-  font: inherit;
-  font-size: 1.375rem;
-  font-weight: 600;
-  padding: .5rem .875rem;
-  color: var(--ink);
-  background: var(--field);
-  border: 1px solid var(--line);
-  border-radius: .75rem;
-}
-.entry input::placeholder { font-weight: 400; font-size: 1.0625rem; color: var(--soft); }
 .message { min-height: 1.4em; margin: .5rem 0 .75rem; color: var(--soft); }
 .message.good { color: var(--good); }
 .message.bad { color: var(--bad); }
@@ -222,12 +213,12 @@ button:disabled { cursor: default; opacity: .8; }
 .choice p { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; }
 .choice button { flex: 1; }
 
-[data-phase="loading"] :is(.entry, .actions, .score),
-[data-phase="ready"] :is(.entry, .during, .after, .scanned, .score),
+[data-phase="loading"] :is(.actions, .score),
+[data-phase="ready"] :is(.during, .after, .scanned, .score),
 [data-phase="playing"] :is(.cover, .before, .after, .scanned),
-[data-phase="timeup"] :is(.cover, .entry, .message, .before, .during, .after, .scanned),
-[data-phase="review"] :is(.cover, .entry, .before, .during, .scanned),
-[data-phase="scan"] :is(.cover, .entry, .before, .during, .after, .score) { display: none; }
+[data-phase="timeup"] :is(.cover, .message, .before, .during, .after, .scanned),
+[data-phase="review"] :is(.cover, .before, .during, .scanned),
+[data-phase="scan"] :is(.cover, .before, .during, .after, .score) { display: none; }
 
 .words h2 { font-size: 1.25rem; line-height: 1.25; }
 .words .summary { font-size: 1.125rem; margin-bottom: .5rem; }
@@ -305,7 +296,7 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
   .play { position: static; }
   .status { margin-bottom: .5rem; }
   .timer { font-size: 2rem; }
-  :is(.entry, .choice) { margin-top: .75rem; }
+  .choice { margin-top: .75rem; }
   .message { margin: .375rem 0; }
   /* In review the board stays in view, smaller, so a word's path can be seen from the list. */
   :is([data-phase="review"], [data-phase="scan"]) .play { position: sticky; top: 0; z-index: 1; background: var(--page); padding: .75rem 0; margin-top: -.75rem; }

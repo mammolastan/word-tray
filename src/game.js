@@ -60,6 +60,9 @@ export function findPath(board, word, cols = SIZE) {
   return board.some((_, tile) => visit(tile, 0)) ? path : null;
 }
 
+/** The path for letters typed so far. A last q counts as the Qu tile, since its u may be on the way. */
+export const findTyped = (board, letters) => findPath(board, letters) ?? (letters.endsWith('q') ? findPath(board, `${letters}u`) : null);
+
 export const wordFromPath = (board, path) => path.map((tile) => board[tile]).join('');
 
 export function scoreWord(word) {

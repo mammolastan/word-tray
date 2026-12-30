@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { describeRound, makeRound, weakWords } from './progress.js';
@@ -8,7 +8,6 @@ import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
 
 const ROUND_SECONDS = 180;
-const input = $('word');
 const grid = $('grid');
 
 let dictionary;
@@ -25,7 +24,8 @@ let hintShown = null; // how many of its tiles are shown, in order, or null when
 let lastHint = null; // the last word hinted at, kept after it is found
 let hinted = new Set(); // every word hinted at this round
 let weak = new Map(); // words this player keeps missing, which hints favor
-let path = [];
+let entry = ''; // the letters of the word being entered
+let path = []; // its tiles, or none if the letters typed can't be traced
 let startedAt = 0;
 let endsAt = 0;
 let everPaused = false; // whether this round was paused at any point
@@ -143,7 +143,7 @@ function showDirection() {
 
 function selectTiles(next) {
   showPath(next);
-  input.value = wordFromPath(board, path);
+  entry = wordFromPath(board, path);
 }
 
 /** Marks the tiles of a word, or only its first `count` tiles, with the word's length on the first. */
@@ -235,14 +235,12 @@ function startRound(nextBoard, isReplay = false) {
   clearInterval(ticker);
   ticker = setInterval(tick, 200);
   tick();
-  focusInput();
+  focusBoard();
   keepScreenOn();
 }
 
-function focusInput() {
-  // On a touch screen, focusing would bring up the keyboard over the board.
-  if (matchMedia('(pointer: fine)').matches) input.focus();
-}
+/** Moves the focus off the buttons, so that Enter enters a word. Does nothing on a touch screen. */
+const focusBoard = () => $('keys').focus({ preventScroll: true });
 
 function togglePause() {
   if (phase() !== 'playing') return;
@@ -256,7 +254,7 @@ function togglePause() {
     say('Timer running.');
   }
   tick();
-  focusInput();
+  focusBoard();
 }
 
 // Phones dim the screen when it isn't touched, which happens while you look for words.
@@ -289,7 +287,7 @@ function giveHint(startOnly) {
     showBubble('All found!', 'good', []);
     say('No words left. You found them all.', 'good');
   }
-  focusInput();
+  focusBoard();
 }
 
 /** Adds the next tile to a First letter hint. Any word being entered is left alone. */
@@ -298,7 +296,7 @@ function showMore() {
   showHint(hint, hintShown + 1);
   flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
   sayHintStart();
-  focusInput();
+  focusBoard();
 }
 
 function sayHintStart() {
@@ -334,17 +332,15 @@ const record = (finished) => recordRound(makeRound({
 
 /**
  * Saves the round, then asks whether to keep playing. Whatever comes later doesn't change what was saved.
- * A word being traced or typed isn't entered, but stays as it is for a player who keeps going.
+ * A word being entered isn't submitted, but stays as it is for a player who keeps going.
  */
 function timeUp() {
   stopTimer("Time's up");
   $('timer').classList.add('over');
   timed = { count: found.length, progressLine: record(true) };
   drag = null;
-  const typing = document.activeElement === input;
   setPhase('timeup');
   wakeLock?.release(); // an unanswered question shouldn't keep the screen on
-  $('keep').onclick = () => keepPlaying(typing);
   settleChoice();
   // Focus goes to the question, not to a button, so that Enter can't answer it by accident.
   $('choice').focus();
@@ -361,12 +357,11 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) {
   document.addEventListener(type, () => { if (phase() === 'timeup' && $('keep').disabled) settleChoice(); }, true);
 }
 
-function keepPlaying(typing) {
+function keepPlaying() {
   setPhase('playing');
   $('end').textContent = 'See words';
   say('No time limit now. Take your time.');
-  if (typing) input.focus();
-  else focusInput();
+  focusBoard();
   keepScreenOn();
 }
 
@@ -400,7 +395,7 @@ function showScore() {
 }
 
 function submit() {
-  const word = input.value.trim().toLowerCase();
+  const word = entry;
   if (phase() !== 'playing' || !word) return;
   const result = checkWord(word, { board, dictionary, found });
   const name = word.toUpperCase();
@@ -578,17 +573,42 @@ function closeScan() {
 }
 
 // ---- Typing ----
+// Works with a physical keyboard, wherever the focus is.
 
-input.addEventListener('input', () => showPath(findPath(board, input.value.trim().toLowerCase())));
-$('entry').addEventListener('submit', (event) => { event.preventDefault(); submit(); });
+const LONGEST_WORD = SIZE * SIZE + 1; // every tile, with Qu as two letters
+const NO_PATH = "Those letters can't be traced.";
 
-// Letters typed while the field isn't focused still go into it.
+function typeWord(word) {
+  entry = word;
+  const tiles = findTyped(board, word);
+  showPath(tiles);
+  // Without this, a board with no tiles lit would look as if the letters were gone.
+  const shown = $('message').textContent === NO_PATH;
+  if (word && !tiles) { if (!shown) say(NO_PATH, 'bad'); } else if (shown) say('');
+}
+
 document.addEventListener('keydown', (event) => {
-  if (phase() !== 'playing' || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.key === 'Escape') selectTiles([]);
-  if (event.target.closest('input')) return;
-  if (/^[a-z]$/i.test(event.key) || event.key === 'Backspace') input.focus();
-  else if (event.key === 'Enter' && !event.target.closest('button')) submit();
+  const { key, repeat, target } = event;
+  if (phase() !== 'playing' || drag || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (document.body.classList.contains('show-progress')) return;
+  const letter = /^[a-z]$/i.test(key);
+  if (letter || key === 'Backspace') {
+    event.preventDefault();
+    if (letter && (repeat || entry.length >= LONGEST_WORD)) return;
+    // Take the focus off a button, or Enter would press it instead of entering the word.
+    if (target !== $('keys')) {
+      target.blur();
+      focusBoard();
+    }
+    $('tray').scrollIntoView({ block: 'nearest' });
+    typeWord(letter ? entry + key.toLowerCase() : entry.slice(0, -1));
+  } else if (key === 'Escape') {
+    typeWord('');
+  } else if (key === 'Enter') {
+    if (!repeat && !target.closest('button')) submit();
+  } else if (key === ' ' && target === $('keys')) {
+    event.preventDefault(); // it would scroll the page
+  }
 });
 
 // ---- Dragging and tapping ----
@@ -670,6 +690,7 @@ $('hint').addEventListener('click', () => giveHint(false));
 $('first').addEventListener('click', () => giveHint(true));
 $('more').addEventListener('click', showMore);
 $('end').addEventListener('click', endRound);
+$('keep').addEventListener('click', keepPlaying);
 $('see').addEventListener('click', endRound);
 
 async function loadList(name) {
