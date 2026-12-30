@@ -19,8 +19,11 @@ export const LENGTHS = ['3', '4', '5', '6+'];
  * `pace` is how many words of any kind were found in each minute. Only counted rounds have it, and
  * rounds saved before it was added don't. `board` is there for looking at where words were missed;
  * rounds saved before it was added don't have it either.
+ * `nudges` is there for looking at whether they help. Each is [kind, when it came, how long until
+ * the next new word], in seconds, with null for no word after it. The list is empty if nudges were on
+ * but none came, and absent if they were off or the round is older than they are.
  */
-export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted, common, finished, paused, replay }) {
+export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted, common, finished, paused, replay, nudges }) {
   if (!found.length) return null;
   const practice = [];
   if (replay) practice.push('replay');
@@ -37,6 +40,7 @@ export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted
     missed: everyday.filter((w) => !unaided(w)),
     ...(practice.length ? {} : { pace: countByMinute(foundTimes) }),
     ...(board ? { board: [...board] } : {}),
+    ...(nudges ? { nudges: nudges.map((nudge) => describeNudge(nudge, foundTimes)) } : {}),
   };
 }
 
@@ -46,6 +50,11 @@ export function describeRound({ found, words, score, total, helped = 0, late = 0
   if (late) parts.push(`${plural(late, 'word')} came after time ran out and ${late === 1 ? "isn't" : "aren't"} part of your progress.`);
   if (helped) parts.push(`Hints helped with ${helped}.`);
   return parts.join(' ');
+}
+
+function describeNudge({ kind, at }, foundTimes) {
+  const next = foundTimes.find((ms) => ms >= at);
+  return [kind, Math.round(at / 1000), next === undefined ? null : Math.round((next - at) / 1000)];
 }
 
 function countByMinute(times) {
@@ -140,6 +149,9 @@ export function weakWords(history) {
 // ---- Saving and backups ----
 
 const isWordArray = (list) => Array.isArray(list) && list.every((w) => typeof w === 'string' && /^[a-z]{3,17}$/.test(w));
+const isSeconds = (n) => Number.isInteger(n) && n >= 0;
+// Any kind is kept, so that a backup from a newer version with more kinds keeps its nudges here.
+const isNudge = (n) => Array.isArray(n) && n.length === 3 && /^[a-z]{1,20}$/.test(n[0]) && isSeconds(n[1]) && (n[2] === null || isSeconds(n[2]));
 const REASONS = ['replay', 'ended', 'paused', 'hint'];
 
 function readRound(raw) {
@@ -150,7 +162,13 @@ function readRound(raw) {
   const paceOk = Array.isArray(raw.pace) && raw.pace.length === MINUTES && raw.pace.every((n) => Number.isInteger(n) && n >= 0);
   const boardOk = Array.isArray(raw.board) && raw.board.length === SIZE * SIZE
     && raw.board.every((tile) => typeof tile === 'string' && /^([a-pr-z]|qu)$/.test(tile));
-  return { ...round, ...(paceOk ? { pace: raw.pace } : {}), ...(boardOk ? { board: raw.board } : {}) };
+  const nudgesOk = Array.isArray(raw.nudges) && raw.nudges.every(isNudge);
+  return {
+    ...round,
+    ...(paceOk ? { pace: raw.pace } : {}),
+    ...(boardOk ? { board: raw.board } : {}),
+    ...(nudgesOk ? { nudges: raw.nudges } : {}),
+  };
 }
 
 export const serialize = (history) => JSON.stringify({ app: 'word-tray', version: 1, rounds: history });

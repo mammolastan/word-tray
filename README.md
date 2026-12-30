@@ -18,6 +18,9 @@ to install it. After the first visit it also works offline.
   and stops before the last one. It turns back into First letter when you find the word or use
   Hint. Until +1 stops, Hint shows all of the same word's tiles, without their order. After
   that, it moves on to a new word.
+- When you seem stuck, a short nudge appears under the board. It never names the word it is about,
+  and it isn't a hint, so the round still counts. Turn nudges off or on under Nudges on the
+  Progress page.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,
@@ -40,7 +43,8 @@ the same length on the same boards, with recent examples, a habit to try and whe
 improving. It looks for longer forms of words you found (tend, tender), rearrangements of them
 (eat, tea), endings, letter groups such as sh and ea, and starting letters. It needs 10 counted
 rounds, uses the last 60, and says so when nothing stands out. Any other clear patterns are under
-Show other patterns. Each round's board is saved too, for looking at path shapes later.
+Show other patterns. Each round's board is saved too, for looking at path shapes later, and so are
+the nudges that came in the 3 minutes, for looking at whether they help.
 
 Solve a screenshot reads the board from a picture of a word game and lists its words. The
 picture is read on the device and never uploaded. It handles grids of 2 to 10 rows and columns
@@ -64,10 +68,34 @@ A test fails if it was forgotten. An update shows the second time the game is op
 - `src/scan.js`: finds the board in a picture and reads its letters
 - `src/letters.js`: the letter patterns it compares with
 - `src/patterns.js`: finds what to work on, and words it
+- `src/nudges.js`: notices when the player is stuck, and words the nudges
 - `src/progress.js`: what counts as progress, and the backup format
 - `src/progress-view.js`: the Progress page and saving in the browser
 - `sw.js`: the offline copy
 - `server.js`: serves the files on this computer only
+
+## Nudges
+
+A nudge comes after 20 seconds without a new word, or after three misses in a row: words already
+found, or not in the word list. They are at least 20 seconds apart, and none is repeated in a
+round. There are four kinds, all about everyday words still on the board:
+
+- TEND has a longer form on this board.
+- The letters in EAT make another word.
+- There are still words that start with S.
+- You haven't used the bottom left corner. (Or another corner, or an outer row or column.)
+
+One that fits the focus under What to work on comes first; otherwise the kinds take turns. There are
+none while a word is being entered, a hint is showing, the timer is paused, or the page is hidden,
+nor in the last 10 seconds. After three with no touch or key press they stop until the next one.
+The limits are at the top of `src/nudges.js`. Further down is a list of words that only look like longer
+forms, such as letter and let.
+
+Simulated players on 150 rolled boards got this many in a round:
+
+| Words tried for, a minute | 2 | 3 | 4 | 6 | 8 | 10 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Nudges, on average | 4.9 | 4.0 | 3.1 | 1.8 | 1.1 | 0.7 | 0.5 |
 
 ## How a focus is chosen
 

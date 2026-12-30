@@ -197,3 +197,25 @@ test('the summary says how many words came after time ran out', () => {
   assert.match(describeRound({ ...r, late: 1 }), / 1 word came after time ran out and isn't part of your progress\.$/);
   assert.match(describeRound({ ...r, late: 2, helped: 1 }), / 2 words came after time ran out and aren't part of your progress\. Hints helped with 1\.$/);
 });
+
+test('nudges are saved with when they came and how long the next word took', () => {
+  const nudges = [{ kind: 'longer', key: 'longer:cat', at: 20_400 }, { kind: 'start', key: 'start:r', at: 90_000 }];
+  const r = makeRound({ ...full, nudges });
+  assert.deepEqual(r.nudges, [['longer', 20, 50], ['start', 90, null]]);
+  assert.ok(isCounted(r)); // a nudge is not a hint
+  assert.deepEqual({ ...r, nudges: undefined }, { ...makeRound(full), nudges: undefined });
+  assert.deepEqual(makeRound({ ...full, nudges: [] }).nudges, []);
+  assert.ok(!('nudges' in makeRound(full)));
+});
+
+test('backups keep nudges, and rounds without them or with damaged ones still load', () => {
+  const nudges = [['longer', 20, 50], ['area', 95, null], ['newkind', 120, 0]];
+  const bad = [[['longer', 20]], [['longer', -1, null]], [['Longer!', 1, null]], [['start', 1.5, null]], [['start', 1, 'soon']], 'x', [null]];
+  const history = [round(1, ['cat'], []), { ...round(2, ['cat'], []), nudges }, { ...round(3, ['cat'], []), nudges: [] },
+    ...bad.map((n, i) => ({ ...round(4 + i, ['cat'], []), nudges: n }))];
+  const read = parseHistory(serialize(history));
+  assert.equal(read.length, history.length);
+  assert.deepEqual(read.map((r) => r.nudges), [undefined, nudges, [], ...bad.map(() => undefined)]);
+  assert.equal(JSON.parse(serialize(read)).version, 1);
+  assert.deepEqual(summarize(read), summarize(read.map(({ nudges: _, ...rest }) => rest)));
+});

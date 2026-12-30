@@ -4,6 +4,7 @@ import { describePattern, findPatterns } from './patterns.js';
 import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
 
 const KEY = 'word-tray-history';
+const NUDGES_KEY = 'word-tray-nudges';
 const CHART_ROUNDS = 60; // the most recent rounds the chart has room for
 const percent = (share) => `${Math.round(share * 100)}%`;
 const rate = (n) => String(Math.round(n * 10) / 10); // 9, 8.3
@@ -28,6 +29,24 @@ function saveHistory(history) {
   } catch (error) {
     console.error(error); // storage is full or blocked, for example in private browsing
     return false;
+  }
+}
+
+let nudges = true;
+try {
+  nudges = localStorage.getItem(NUDGES_KEY) !== 'off';
+} catch (error) {
+  console.error(error);
+}
+
+export const nudgesOn = () => nudges;
+
+function setNudges(on) {
+  nudges = on;
+  try {
+    localStorage.setItem(NUDGES_KEY, on ? 'on' : 'off');
+  } catch (error) {
+    console.error(error); // it still holds until the page is closed
   }
 }
 
@@ -124,6 +143,15 @@ function focusSection(history) {
     })));
   }
   return section;
+}
+
+function nudgeSection() {
+  const box = el('input', { type: 'checkbox', checked: nudges });
+  box.addEventListener('change', () => setNudges(box.checked));
+  return el('section', {},
+    el('h2', {}, 'Nudges'),
+    el('label', { className: 'setting' }, box, "Nudge me when I'm stuck"),
+    el('p', { className: 'soft detail' }, 'A short tip appears under the board when you go a while without a new word. It never names the word, and the round still counts.'));
 }
 
 function paceSection(s) {
@@ -312,9 +340,9 @@ export function drawProgress() {
   const body = [];
   if (s.recent === null) {
     body.push(el('p', { className: 'intro' },
-      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'), focusSection(history));
+      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without hints or pausing.'), focusSection(history), nudgeSection());
   } else {
-    body.push(headline(s), focusSection(history), paceSection(s));
+    body.push(headline(s), focusSection(history), nudgeSection(), paceSection(s));
     if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
     body.push(lengthSection(s));
   }

@@ -197,6 +197,8 @@ button:disabled { cursor: default; opacity: .8; }
 .message { min-height: 1.4em; margin: .5rem 0 .75rem; color: var(--soft); }
 .message.good { color: var(--good); }
 .message.bad { color: var(--bad); }
+/* A nudge comes while the player is looking at the board, so it must never push the buttons down. */
+.message.nudge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* One row even on a narrow phone: the buttons share its width instead of wrapping. */
 .during { flex-wrap: nowrap; }
@@ -284,6 +286,8 @@ button.quiet { padding: 0; border: 0; background: none; color: var(--soft); font
 .length strong { color: var(--ink); }
 .progress .speed { font-size: 1.75rem; line-height: 1.2; }
 .progress .after { margin-top: .5rem; }
+.progress .setting { display: inline-flex; align-items: center; gap: .625rem; min-height: 2.75rem; cursor: pointer; }
+.setting input { width: 1.375rem; height: 1.375rem; margin: 0; accent-color: var(--data); }
 .progress .detail { margin-top: .5rem; }
 .progress .focus { margin-bottom: .25rem; font-size: 1.125rem; font-weight: 700; }
 .missed { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: .5rem 1rem; margin: 0; padding: 0; list-style: none; }

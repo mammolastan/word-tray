@@ -34,7 +34,7 @@ const GROUPS = ['sh', 'ch', 'th', 'wh', 'ck', 'st', 'tr', 'ea', 'ee', 'oo', 'ou'
 const MAIN = ['longer', 'rearranged', 'ending:long'];
 
 /** The patterns a word's own letters put it in. */
-function letterPatterns(word) {
+export function letterPatterns(word) {
   return [
     ...Object.keys(ENDINGS).filter((ending) => ENDINGS[ending].test(word)).map((ending) => `ending:${ending}`),
     ...GROUPS.filter((group) => word.includes(group)).map((group) => `group:${group}`),

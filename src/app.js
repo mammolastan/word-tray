@@ -2,8 +2,10 @@ import {
   MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
+import { pickNudge, watchPlayer } from './nudges.js';
+import { findPatterns } from './patterns.js';
 import { describeRound, makeRound, weakWords } from './progress.js';
-import { loadHistory, recordRound, setUpProgress } from './progress-view.js';
+import { loadHistory, nudgesOn, recordRound, setUpProgress } from './progress-view.js';
 import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
 
@@ -37,6 +39,11 @@ let timed = null; // once time runs out: how many words were found in time, and 
 let settling; // the wait before the choices at the end of the timer can be pressed
 let flashes = []; // tile animations still running
 let ticker;
+let watch = null; // follows the player during a round, to notice when they are stuck
+let watcher; // its interval, which goes on in extra time
+let nudges = []; // those given this round, and when, in milliseconds from the start
+let used = new Set(); // tiles of every word entered this round
+let focus = null; // the kind of word to work on
 let drag = null;
 let wakeLock = null;
 
@@ -226,7 +233,11 @@ function startRound(nextBoard, isReplay = false) {
   allWords = solve(board, dictionary);
   hinted = new Set();
   lastHint = null;
-  weak = weakWords(loadHistory());
+  const history = loadHistory();
+  weak = weakWords(history);
+  focus = findPatterns(history).focus?.id ?? null;
+  nudges = [];
+  used = new Set();
   found = [];
   foundTimes = [];
   notWords = [];
@@ -247,6 +258,9 @@ function startRound(nextBoard, isReplay = false) {
   endsAt = startedAt + ROUND_SECONDS * 1000;
   clearInterval(ticker);
   ticker = setInterval(tick, 200);
+  watch = watchPlayer(startedAt);
+  clearInterval(watcher);
+  watcher = setInterval(nudge, 500);
   tick();
   focusBoard();
   keepScreenOn();
@@ -337,6 +351,32 @@ function tick() {
   if (left === 0) timeUp();
 }
 
+/** Says something helpful if the player seems stuck. It isn't a hint, so the round still counts. */
+function nudge() {
+  const now = Date.now();
+  const stuck = watch.isStuck(now, {
+    resting: !nudgesOn() || phase() !== 'playing' || pausedWith !== null || hint !== null || document.hidden
+      || document.body.classList.contains('show-progress'),
+    entering: drag !== null || entry !== '',
+    left: timed ? Infinity : endsAt - now,
+  });
+  if (!stuck) return;
+  const next = pickNudge({ board, words: allWords, common, dictionary, found, used }, { given: nudges, focus });
+  if (!next) {
+    watch.restart(now); // nothing new to say, so look again later
+    return;
+  }
+  nudges.push({ kind: next.kind, key: next.key, at: now - startedAt });
+  watch.nudged(now);
+  say(next.text, 'nudge');
+}
+
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, () => watch?.acted(Date.now()), true);
+}
+// The interval may not run at all while the page is hidden, so the clock is also restarted here.
+document.addEventListener('visibilitychange', () => watch?.restart(Date.now()));
+
 /** Stops the countdown and shows `text` in its place. */
 function stopTimer(text) {
   clearInterval(ticker);
@@ -349,7 +389,7 @@ function stopTimer(text) {
 /** Saves the round as it stands and returns the line about it. */
 const record = (finished) => recordRound(makeRound({
   at: startedAt, elapsed: Date.now() - startedAt, board, words: allWords, found, foundTimes, hinted, common, finished,
-  paused: everPaused, replay,
+  paused: everPaused, replay, nudges: nudgesOn() || nudges.length ? nudges : undefined,
 }));
 
 /**
@@ -388,6 +428,7 @@ function keepPlaying() {
 }
 
 function endRound() {
+  clearInterval(watcher);
   stopTimer(timed ? "Time's up." : 'Round over');
   $('timer').classList.remove('over');
   drag = null;
@@ -403,6 +444,7 @@ function endRound() {
 function say(text, tone = '') {
   $('message').textContent = text;
   $('message').className = `message ${tone}`;
+  if (text && tone !== 'nudge') watch?.said(Date.now());
 }
 
 function showScore() {
@@ -422,7 +464,9 @@ function submit() {
   const result = checkWord(word, { board, dictionary, found });
   const name = word.toUpperCase();
   const tiles = path;
+  tiles.forEach((i) => used.add(i));
   if (result === 'ok') {
+    watch.restart(Date.now());
     found.push(word);
     foundTimes.push(Date.now() - startedAt);
     showScore();
@@ -434,6 +478,7 @@ function submit() {
     }
     showBubble(`+${scoreWord(word)}`, 'good', tiles);
   } else {
+    if (result === 'repeat' || result === 'not-a-word') watch.missed();
     if (result === 'not-a-word' && !notWords.includes(word)) notWords.push(word);
     say({
       short: `Words need at least ${MIN_LENGTH} letters.`,
