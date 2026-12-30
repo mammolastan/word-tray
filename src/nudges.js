@@ -12,7 +12,7 @@ export const LIMITS = {
   stuck: 20_000, // without a new word
   misses: 3, // or this many in a row that were already found or aren't in the word list
   between: 20_000, // the least time from one nudge to the next
-  reading: 3_000, // how long another message, or the end of a word being entered, is left alone
+  reading: 3_000, // how long a message about a word, or the end of a word being entered, is left alone
   ending: 10_000, // none in this last stretch of the round
   ignored: 3, // nudges in a row without a touch or key press before they stop
 };
@@ -61,7 +61,7 @@ export function watchPlayer(startedAt, limits = LIMITS) {
 
 // ---- What to say ----
 
-// Longer words than these could make the line too wide for a narrow phone.
+// No longer words than these are named, to keep the lines short.
 const LONGEST = { longer: 6, rearranged: 5 };
 
 // Each corner is four tiles, and only counts if a word goes right into it. Then the line is true

@@ -197,17 +197,32 @@ button:disabled { cursor: default; opacity: .8; }
 .message { min-height: 1.4em; margin: .5rem 0 .75rem; color: var(--soft); }
 .message.good { color: var(--good); }
 .message.bad { color: var(--bad); }
-/* A nudge comes while the player is looking at the board, so it must never push the buttons down. */
-.message.nudge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* One row during a round, so it can't push the buttons down. Only a word of 11 letters or more can be too long for it. */
+[data-phase="playing"] .message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Hints and nudges, in the color of a hinted tile. There is always room for two rows of text, so that
+   nothing moves when one appears. It also keeps End round apart from the hint buttons. */
+.clue {
+  display: grid;
+  align-content: center;
+  min-height: calc(2.6em + .75rem);
+  margin: .5rem 0;
+  padding: .375rem .75rem;
+  border-radius: .75rem;
+  background: #ffeeb8;
+  color: #14284a;
+  font-size: .9375rem;
+  line-height: 1.3;
+}
+.clue:empty { background: none; }
+body:not([data-phase="playing"]) .clue { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* One row even on a narrow phone: the buttons share its width instead of wrapping. */
 .during { flex-wrap: nowrap; }
 /* Equal widths whatever the labels say, so nothing moves when First letter turns into +1. */
 .during button { flex: 1 1 0; padding-inline: .25rem; white-space: nowrap; }
 #first[aria-disabled="true"] { border-color: var(--line); cursor: default; opacity: .45; }
-/* Ends the board at once, so it sits apart: in its own row, under Hint only.
+/* Ends the board at once, so it sits apart: in its own row, below the hint line and under Hint only.
    One width for both of its labels. */
-.during + .during { margin-top: 1.75rem; }
 .during #end { flex: none; width: 6rem; }
 /* The question when time runs out. It sits below the board, away from a finger tracing a word. */
 .choice { margin-top: 1.25rem; outline: none; }

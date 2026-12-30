@@ -18,9 +18,11 @@ to install it. After the first visit it also works offline.
   and stops before the last one. It turns back into First letter when you find the word or use
   Hint. Until +1 stops, Hint shows all of the same word's tiles, without their order. After
   that, it moves on to a new word.
-- When you seem stuck, a short nudge appears under the board. It never names the word it is about,
-  and it isn't a hint, so the round still counts. Turn nudges off or on under Nudges on the
-  Progress page.
+- What a hint shows is also written under the hint buttons. It stays there until you find the word
+  or ask for another hint. Messages about the words you enter have their own line, under the board.
+- When you seem stuck, a short nudge appears where hints do, and stays until you find a new word or
+  another nudge or hint replaces it. It never names the word it is about, and it isn't a hint, so
+  the round still counts. Turn nudges off or on under Nudges on the Progress page.
 - Tap the timer to pause the countdown. You can keep finding words while it's paused.
 - A small tally shows how many everyday words, and words in all, you have found.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,

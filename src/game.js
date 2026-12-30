@@ -172,6 +172,13 @@ export function pickHint(words, { common, found, hinted, weak = new Map(), curre
 /** Whether a hint showing `shown` of the word's tiles can show another. The last one is never shown. */
 export const canShowMore = (board, word, shown) => shown < findPath(board, word).length - 1;
 
+/** Says what a hint shows: the word's length, and its start when only `shown` of its tiles are, in order. */
+export function describeHint(board, word, shown = null) {
+  if (shown === null) return `Hint: these tiles make a word of ${word.length} letters.`;
+  const start = wordFromPath(board, findPath(board, word).slice(0, shown)).toUpperCase();
+  return `Hint: ${word.length} letters, starting with ${start}.`;
+}
+
 /**
  * Whether a word traced on these tiles fits what a hint shows. `shown` is how many of the hinted
  * word's tiles are shown, in order, along with its length. When null, all are shown without order.

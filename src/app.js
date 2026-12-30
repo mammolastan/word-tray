@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, describeHint, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { pickNudge, watchPlayer } from './nudges.js';
@@ -155,7 +155,10 @@ function selectTiles(next) {
   entry = wordFromPath(board, path);
 }
 
-/** Marks the tiles of a word, or only its first `count` tiles, with the word's length on the first. */
+/**
+ * Marks the tiles of a word, or only its first `count` tiles, with the word's length on the first,
+ * and says so in the hint line. Without a word, it clears the hint, or a nudge.
+ */
 function showHint(word, count = null) {
   hint = word;
   hintShown = word ? count : null;
@@ -166,6 +169,7 @@ function showHint(word, count = null) {
     if (hintShown && i === tiles[0]) tile.dataset.length = word.length;
     else delete tile.dataset.length;
   });
+  sayClue(word ? describeHint(board, word, hintShown) : '');
   drawFirst();
 }
 
@@ -274,7 +278,7 @@ function togglePause() {
   if (pausedWith === null) {
     pausedWith = endsAt - Date.now();
     everPaused = true;
-    say('Timer paused. You can keep finding words.');
+    say('Timer paused. You can keep playing.');
   } else {
     endsAt = Date.now() + pausedWith;
     pausedWith = null;
@@ -308,8 +312,6 @@ function giveHint(startOnly) {
     lastHint = word;
     const tiles = findPath(board, word);
     flashTiles(startOnly ? tiles.slice(0, 1) : tiles, 'hint');
-    if (startOnly) sayHintStart();
-    else say(`Hint: these tiles make a word of ${word.length} letters.`);
   } else {
     showBubble('All found!', 'good', []);
     say('No words left. You found them all.', 'good');
@@ -332,12 +334,6 @@ function pressFirst({ timeStamp }) {
 function showMore() {
   showHint(hint, hintShown + 1);
   flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
-  sayHintStart();
-}
-
-function sayHintStart() {
-  const start = wordFromPath(board, findPath(board, hint).slice(0, hintShown)).toUpperCase();
-  say(`Hint: ${hint.length} letters, starting with ${start}.`);
 }
 
 function tick() {
@@ -368,7 +364,7 @@ function nudge() {
   }
   nudges.push({ kind: next.kind, key: next.key, at: now - startedAt });
   watch.nudged(now);
-  say(next.text, 'nudge');
+  sayClue(next.text);
 }
 
 for (const type of ['pointerdown', 'keydown']) {
@@ -401,6 +397,7 @@ function timeUp() {
   $('timer').classList.add('over');
   timed = { count: found.length, progressLine: record(true) };
   drag = null;
+  sayClue('');
   setPhase('timeup');
   wakeLock?.release(); // an unanswered question shouldn't keep the screen on
   settleChoice();
@@ -422,6 +419,7 @@ for (const type of ['pointerdown', 'pointerup', 'keydown']) {
 function keepPlaying() {
   setPhase('playing');
   $('end').textContent = 'See words';
+  showHint(hint, hintShown); // a hint is still on the board, so its line comes back
   say('No time limit now. Take your time.');
   focusBoard();
   keepScreenOn();
@@ -441,11 +439,15 @@ function endRound() {
   scrollTo(0, 0);
 }
 
+/** Says what just happened, such as a word's score. During a round it gets one row, so keep it short. */
 function say(text, tone = '') {
   $('message').textContent = text;
   $('message').className = `message ${tone}`;
-  if (text && tone !== 'nudge') watch?.said(Date.now());
+  if (text) watch?.said(Date.now());
 }
+
+/** Shows a hint or a nudge. It has its own line, so that what happens next doesn't replace it. */
+const sayClue = (text) => { $('clue').textContent = text; };
 
 function showScore() {
   const points = totalScore(found);
@@ -472,9 +474,9 @@ function submit() {
     showScore();
     drawFound();
     say(`${name} scores ${plural(scoreWord(word), 'point')}.`, 'good');
-    if (word === hint) showHint(null);
-    else if (hint && fitsHint(board, hint, tiles, hintShown)) {
-      say(`${name} counts, but the hint is ${hintShown ? 'a different word' : 'another word in those tiles'}.`, 'good');
+    if (!hint || word === hint) showHint(null); // any new word ends a nudge, but only its own word ends a hint
+    else if (fitsHint(board, hint, tiles, hintShown)) {
+      say(`${name} counts, but isn't the hint.`, 'good');
     }
     showBubble(`+${scoreWord(word)}`, 'good', tiles);
   } else {
@@ -483,7 +485,7 @@ function submit() {
     say({
       short: `Words need at least ${MIN_LENGTH} letters.`,
       repeat: `You already have ${name}.`,
-      'not-on-board': `${name} can't be traced on this board.`,
+      'not-on-board': `${name} can't be traced.`,
       'not-a-word': `${name} isn't in the word list.`,
     }[result], 'bad');
     const label = { short: 'Too short', repeat: 'Already found', 'not-on-board': 'Not on the board', 'not-a-word': 'Not a word' };

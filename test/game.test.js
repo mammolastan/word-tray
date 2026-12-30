@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
+  DICE, areAdjacent, canShowMore, checkWord, describeHint, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -284,6 +284,13 @@ test('a hint never shows the last tile of a word', () => {
   assert.equal(most('cat'), 2);
   assert.equal(most('cater'), 4);
   assert.equal(most('quei'), 2); // the Qu tile is one tile
+});
+
+test('a hint says how long the word is, and only the start that is shown', () => {
+  assert.equal(describeHint(board, 'cater'), 'Hint: these tiles make a word of 5 letters.');
+  assert.equal(describeHint(board, 'cater', 1), 'Hint: 5 letters, starting with C.');
+  assert.equal(describeHint(board, 'cater', 3), 'Hint: 5 letters, starting with CAT.');
+  assert.equal(describeHint(board, 'quei', 1), 'Hint: 4 letters, starting with QU.');
 });
 
 test('a found word fits a hint when it matches all that is shown', () => {
