@@ -186,6 +186,18 @@ export function parseWordList(text) {
   return new Set(text.split(/\r?\n/).map((w) => w.trim().toLowerCase()).filter((w) => /^[a-z]+$/.test(w)));
 }
 
+/** Sorts a round's words into the groups listed after it. Each word is in exactly one, in the order given. */
+export function reviewGroups(words, { found, hinted, common }) {
+  const got = words.filter((w) => found.includes(w));
+  const missed = words.filter((w) => !found.includes(w));
+  return {
+    missedCommon: missed.filter((w) => common.has(w)),
+    helped: got.filter((w) => hinted.has(w)),
+    alone: got.filter((w) => !hinted.has(w)),
+    missedRare: missed.filter((w) => !common.has(w)),
+  };
+}
+
 /**
  * The index of the closest true flag after `current` (or before it, when `step` is -1), going round
  * at the ends. With no current item (-1) it starts at that end of the list. -1 if no flag is true.

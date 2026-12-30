@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DICE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
+  DICE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFamily, wordFromPath,
 } from '../src/game.js';
 import { currentVersion, expectedVersion } from '../scripts/stamp.js';
 
@@ -306,6 +306,17 @@ test('every common word is also in the dictionary', () => {
 
 test('the offline copy is stamped with the current files', () => {
   assert.equal(currentVersion(), expectedVersion(), 'Run `npm run stamp` so phones pick up this change.');
+});
+
+test('after a round, words found with a hint are apart from words found alone and words missed', () => {
+  const words = ['cat', 'tie', 'tae', 'rate', 'line', 'nide'];
+  const sort = (found, hinted) => reviewGroups(words, { found, hinted: new Set(hinted), common: new Set(['cat', 'tie', 'rate', 'line']) });
+  // "rate" was hinted but never found, so it is still missed.
+  assert.deepEqual(sort(['line', 'tae', 'cat'], ['rate', 'tae', 'line']), {
+    missedCommon: ['tie', 'rate'], helped: ['tae', 'line'], alone: ['cat'], missedRare: ['nide'],
+  });
+  assert.deepEqual(sort(words, []), { missedCommon: [], helped: [], alone: words, missedRare: [] });
+  assert.deepEqual(sort(words, words), { missedCommon: [], helped: words, alone: [], missedRare: [] });
 });
 
 test('stepping through missed words skips the others and goes round at both ends', () => {

@@ -22,8 +22,9 @@ to install it. After the first visit it also works offline.
 - When the 3 minutes are up, choose Keep playing to go on with the same board and no time limit,
   or See words to finish.
 - When you finish or end the round, every word on the board is listed, shortest first and then
-  by starting tile. Select one to see its path, or use Previous and Next to go through the
-  words you missed.
+  by starting tile. Words you found with a hint, in the 3 minutes or after, have their own group.
+  They still count in your score. Select a word to see its path, or use Previous and Next to go
+  through the words you missed or found with a hint.
 
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,

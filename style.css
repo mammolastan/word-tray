@@ -168,7 +168,7 @@ body:not([data-phase="playing"]) .keys { display: none; }
 :is([data-phase="review"], [data-phase="scan"]) .trace { opacity: .75; }
 [data-phase]:is([data-phase="review"], [data-phase="scan"]) .trace polyline { stroke: #fff; stroke-width: 7; opacity: .9; }
 .board { position: relative; }
-/* Steps through the missed words. Stacked beside the board here; one on each side of it on a phone. */
+/* Steps through the words missed or found with a hint. Stacked beside the board here; one on each side of it on a phone. */
 .step { position: absolute; right: 0; width: 5.5rem; min-height: 2.75rem; padding: .25rem; }
 .previous { bottom: calc(50% + .25rem); }
 .next { top: calc(50% + .25rem); }

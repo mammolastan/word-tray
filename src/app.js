@@ -1,5 +1,5 @@
 import {
-  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
+  MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
 import { $, el, plural, svg } from './dom.js';
 import { describeRound, makeRound, weakWords } from './progress.js';
@@ -438,7 +438,7 @@ function drawFound() {
 
 function wordButton(word) {
   const button = el('button', { type: 'button' }, word);
-  if (!found.includes(word)) button.dataset.missed = '';
+  if (!found.includes(word) || hinted.has(word)) button.dataset.review = '';
   button.setAttribute('aria-pressed', 'false');
   button.addEventListener('click', () => {
     const wasOn = button.getAttribute('aria-pressed') === 'true';
@@ -451,11 +451,11 @@ function wordButton(word) {
   return button;
 }
 
-/** Selects the next missed word, or the previous one when `step` is -1, going round at the ends. */
-function stepMissed(step) {
+/** Selects the next word missed or found with a hint, or the previous one when `step` is -1, going round at the ends. */
+function stepReview(step) {
   const buttons = [...$('words').querySelectorAll('[aria-pressed]')];
   const current = buttons.findIndex((b) => b.getAttribute('aria-pressed') === 'true');
-  const next = buttons[stepTo(buttons.map((b) => 'missed' in b.dataset), current, step)];
+  const next = buttons[stepTo(buttons.map((b) => 'review' in b.dataset), current, step)];
   if (!next) return;
   if (next !== buttons[current]) next.click();
   // Keep it in view. On a phone the board covers the top of the list.
@@ -480,20 +480,18 @@ function group(title, words) {
 function drawReview(progressLine) {
   const all = allWords;
   const got = all.filter((w) => found.includes(w));
-  const helped = got.filter((w) => hinted.has(w)).length;
-  const missed = all.filter((w) => !found.includes(w));
-  const missedCommon = missed.filter((w) => common.has(w));
-  const missedRare = missed.filter((w) => !common.has(w));
-  $('previous').hidden = $('next').hidden = !missed.length;
+  const { missedCommon, helped, alone, missedRare } = reviewGroups(all, { found, hinted, common });
+  $('previous').hidden = $('next').hidden = alone.length === all.length;
   const sections = [
     el('p', { className: 'summary' },
       describeRound({
-        found: got.length, words: all.length, score: totalScore(got), total: totalScore(all), helped, late: timed ? found.length - timed.count : 0,
+        found: got.length, words: all.length, score: totalScore(got), total: totalScore(all), helped: helped.length, late: timed ? found.length - timed.count : 0,
       })),
     progressLine,
   ];
   if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
-  if (got.length) sections.push(group('Words you found', got));
+  if (helped.length) sections.push(group('Words you found with a hint', helped));
+  if (alone.length) sections.push(group('Words you found', alone));
   if (missedRare.length) sections.push(group('Less common words you missed', missedRare));
   if (notWords.length) {
     sections.push(el('div', { className: 'group' },
@@ -678,8 +676,8 @@ grid.addEventListener('pointercancel', () => { drag = null; selectTiles([]); });
 
 $('start').addEventListener('click', () => startRound(rollBoard()));
 $('new').addEventListener('click', () => startRound(rollBoard()));
-$('previous').addEventListener('click', () => stepMissed(-1));
-$('next').addEventListener('click', () => stepMissed(1));
+$('previous').addEventListener('click', () => stepReview(-1));
+$('next').addEventListener('click', () => stepReview(1));
 $('again').addEventListener('click', () => startRound(board, true));
 $('scan').addEventListener('click', () => $('shot').click());
 $('rescan').addEventListener('click', () => $('shot').click());
