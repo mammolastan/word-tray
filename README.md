@@ -32,6 +32,20 @@ to install it. After the first visit it also works offline.
   They still count in your score. Select a word to see its path, or use Previous and Next to go
   through the words you missed or found with First letter.
 
+Train helps you find words you've missed. It gives you one word at a time, on a board that has it:
+
+- It tells you how many letters the word has, and usually its first letter. Any other word you find is
+  fine, but doesn't end the search.
+- Clue shows one more thing: the first tile, then the next ones, and lastly the whole word, which you
+  trace to go on. When you are stuck, clues also come by themselves, but never the whole word.
+- A word starts on the board where you missed it, if that was saved. Later it also comes on new boards.
+- A word you find quickly without a clue comes back after 3 days, then 7, 16 and 35, and then it is
+  learned. If you needed a clue or skipped it, it comes back the next day.
+- There are up to 12 words at a time, and up to 8 new ones a day. Stop whenever you like. Each word is
+  saved as you go.
+
+Training never changes your rounds or your progress.
+
 The Progress page shows the share of everyday words found, averaged over 10 rounds, along
 with results by word length and the words you keep missing. Only full rounds on a new board,
 without First letter or pausing, count, and only what you did in the 3 minutes: a round is saved the
@@ -80,6 +94,8 @@ A test fails if it was forgotten. An update shows the second time the game is op
 - `src/letters.js`: the letter patterns it compares with
 - `src/patterns.js`: finds what to work on, and words it
 - `src/nudges.js`: notices when the player is stuck, and words the nudges
+- `src/training.js`: which missed words come back, when, on what board, and the clues
+- `src/training-view.js`: the training page
 - `src/progress.js`: what counts as progress, and the backup format
 - `src/detail.js`: records each word tried, hint and pause, and the format they are saved in
 - `src/progress-view.js`: the Progress page and saving in the browser
@@ -112,6 +128,26 @@ Simulated players on 150 rolled boards got this many in a round:
 | Words tried for, a minute | 2 | 3 | 4 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Nudges, on average | 4.9 | 4.0 | 3.1 | 1.8 | 1.1 | 0.7 | 0.5 |
+
+## Training
+
+The rules are in `LIMITS` at the top of `src/training.js`.
+
+- **New words** are everyday words missed more often than found in the last 6 times they came up. The
+  most missed come first, then those that fit What to work on, then the latest. At most 3 are taken from
+  one board while there are others.
+- **Gaps** are 1, 3, 7, 16 and 35 days. Found within 20 seconds without a clue, a word moves to the next
+  gap, and after the last it is learned. Found more slowly, it repeats its gap. After a clue, a skip or
+  being shown, it comes back the next day and drops two places.
+- **Rounds** help too: finding a word by yourself in a later round counts as a quick find. A learned
+  word starts over if it is then missed at least twice more than it is found.
+- **Clues** come by themselves after 40 seconds, then every 20. The first letter is free when more than 4
+  other everyday words on the board have the same length.
+
+Simulated players who trained daily for 120 days had about 10 words due a day, and at most 25.
+After two weeks off, about 50 were due, still 12 at a time, and no new ones start until there is room.
+
+Training is saved apart from the rounds, under `word-tray-training`, and is part of a backup.
 
 ## What a round saves
 

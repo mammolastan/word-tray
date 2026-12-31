@@ -177,7 +177,7 @@ function readRound(raw) {
   };
 }
 
-export const serialize = (history) => JSON.stringify({ app: 'word-tray', version: 1, rounds: history });
+export const serialize = (history, extra = {}) => JSON.stringify({ app: 'word-tray', version: 1, ...extra, rounds: history });
 
 /** Reads saved history or a backup file. Throws if it isn't one. */
 export function parseHistory(text) {

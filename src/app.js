@@ -9,6 +9,7 @@ import { describeRound, makeRound, weakWords } from './progress.js';
 import { loadHistory, nudgesOn, recordRound, setUpProgress } from './progress-view.js';
 import { LETTERS } from './letters.js';
 import { readBoard, unpackPattern } from './scan.js';
+import { setUpTraining } from './training-view.js';
 
 const ROUND_SECONDS = 180;
 const DOUBLE_TAP = 400; // milliseconds in which a second tap on Hint or First letter is taken for a slip
@@ -53,6 +54,8 @@ let wakeLock = null;
 
 const phase = () => document.body.dataset.phase;
 const setPhase = (name) => { document.body.dataset.phase = name; };
+/** Whether words can be entered: in a round, or while training. */
+const takesWords = () => phase() === 'playing' || phase() === 'training';
 
 // ---- Board ----
 
@@ -168,14 +171,18 @@ function selectTiles(next, { at = Date.now(), ...step } = {}) {
 function showHint(word, count = 0) {
   hint = word;
   hintShown = word ? count : 0;
-  const shown = word ? findPath(board, word).slice(0, hintShown) : [];
-  [...grid.children].forEach(({ firstChild: tile }, i) => {
-    tile.classList.toggle('hint', shown.includes(i));
-    if (i === shown[0]) tile.dataset.length = word.length;
-    else delete tile.dataset.length;
-  });
+  markTiles(word ? findPath(board, word).slice(0, hintShown) : [], word?.length);
   sayClue(word ? describeHint(board, word, hintShown) : '');
   drawFirst();
+}
+
+/** Marks the tiles a hint shows, with the word's length on the first. */
+function markTiles(shown, length) {
+  [...grid.children].forEach(({ firstChild: tile }, i) => {
+    tile.classList.toggle('hint', shown.includes(i));
+    if (i === shown[0]) tile.dataset.length = length;
+    else delete tile.dataset.length;
+  });
 }
 
 /** First letter turns into +1 until its word is found or the hint is over. At the last step, +1 stays but is off. */
@@ -300,10 +307,10 @@ function togglePause() {
 // Phones dim the screen when it isn't touched, which happens while you look for words.
 // The browser drops the lock when the page is hidden, so it is requested again on return.
 async function keepScreenOn() {
-  if (phase() !== 'playing' || document.hidden || (wakeLock && !wakeLock.released)) return;
+  if (!takesWords() || document.hidden || (wakeLock && !wakeLock.released)) return;
   try {
     wakeLock = await navigator.wakeLock?.request('screen');
-    if (phase() !== 'playing') wakeLock?.release();
+    if (!takesWords()) wakeLock?.release();
   } catch {
     // Not supported or refused, for example in low-power mode. The game works without it.
   }
@@ -499,7 +506,13 @@ function showScore() {
 
 function submit() {
   const word = entry;
-  if (phase() !== 'playing' || !word) return;
+  if (!takesWords() || !word) return;
+  if (phase() === 'training') {
+    const tiles = path;
+    selectTiles([]);
+    training.entered(word, tiles);
+    return;
+  }
   const result = checkWord(word, { board, dictionary, found });
   const name = word.toUpperCase();
   const tiles = path;
@@ -597,6 +610,12 @@ function drawReview(progressLine) {
       })),
     progressLine,
   ];
+  const ready = training.ready();
+  if (ready) {
+    const train = el('button', { type: 'button', className: 'train' }, `Train ${plural(ready, 'missed word')}`);
+    train.addEventListener('click', startTraining);
+    sections.push(train);
+  }
   if (missedCommon.length) sections.push(group('Everyday words you missed', missedCommon));
   if (helped.length) sections.push(group('Words you found with First letter', helped));
   if (alone.length) sections.push(group('Words you found', alone));
@@ -667,7 +686,8 @@ function solveScan() {
     ...(others.length ? [group('Less common words', others)] : []));
 }
 
-function closeScan() {
+/** Back to the start, with `below` under it. */
+function goHome(below = []) {
   board = Array(SIZE * SIZE).fill('');
   cols = SIZE;
   setPhase('ready');
@@ -675,7 +695,70 @@ function closeScan() {
   say('');
   drawBoard();
   showPath([]);
-  $('words').replaceChildren();
+  $('timer').classList.remove('over');
+  $('words').replaceChildren(...below);
+  drawTrainButton();
+}
+
+// ---- Training ----
+
+const training = setUpTraining({
+  dictionary: () => dictionary,
+  common: () => common,
+  say,
+  sayClue,
+  mark: markTiles,
+  bubble: showBubble,
+  flash: flashTiles,
+  focus: () => { if (phase() === 'training') focusBoard(); },
+  busy: () => drag !== null || entry !== '',
+  show(nextBoard, title) {
+    board = nextBoard;
+    cols = SIZE;
+    drag = null;
+    setPhase('training');
+    $('timer').classList.add('over');
+    $('time').textContent = title;
+    drawBoard();
+    selectTiles([]);
+    $('words').replaceChildren();
+    focusBoard();
+    keepScreenOn();
+  },
+  /** Shows which way a word runs, until the player starts to trace it. */
+  answer(tiles) {
+    showPath(tiles);
+    showDirection();
+    path = [];
+  },
+  /** The word was found: its path stays on the board. */
+  over(tiles) {
+    setPhase('trained');
+    markTiles([]);
+    showPath(tiles);
+    showDirection();
+  },
+  home(below) {
+    drag = null;
+    wakeLock?.release();
+    goHome(below);
+    scrollTo(0, 0);
+  },
+});
+
+function startTraining() {
+  if (location.hash) location.hash = '';
+  // Nothing from the last round should go on during training.
+  clearInterval(watcher);
+  watch = null;
+  log = null;
+  if (training.start()) scrollTo(0, 0);
+  else say(training.whyNot());
+}
+
+function drawTrainButton() {
+  const ready = training.ready();
+  $('train').textContent = ready ? `Train (${ready})` : 'Train';
 }
 
 // ---- Typing ----
@@ -688,7 +771,7 @@ function typeWord(word) {
   entry = word;
   const tiles = findTyped(board, word);
   showPath(tiles);
-  log.entering(word, path, Date.now(), { how: 'type' });
+  log?.entering(word, path, Date.now(), { how: 'type' });
   // Without this, a board with no tiles lit would look as if the letters were gone.
   const shown = $('message').textContent === NO_PATH;
   if (word && !tiles) { if (!shown) say(NO_PATH, 'bad'); } else if (shown) say('');
@@ -696,7 +779,7 @@ function typeWord(word) {
 
 document.addEventListener('keydown', (event) => {
   const { key, repeat, target } = event;
-  if (phase() !== 'playing' || drag || event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!takesWords() || drag || event.metaKey || event.ctrlKey || event.altKey) return;
   if (document.body.classList.contains('show-progress')) return;
   const letter = /^[a-z]$/i.test(key);
   if (letter || key === 'Backspace') {
@@ -732,7 +815,7 @@ function tileAt(event, middleOnly) {
 }
 
 grid.addEventListener('pointerdown', (event) => {
-  if (phase() !== 'playing' || !event.isPrimary || event.button !== 0) return;
+  if (!takesWords() || !event.isPrimary || event.button !== 0) return;
   event.preventDefault(); // keep focus where it is
   const tile = tileAt(event, false);
   if (tile === null) return;
@@ -791,7 +874,8 @@ $('again').addEventListener('click', () => startRound(board, true));
 $('scan').addEventListener('click', () => $('shot').click());
 $('rescan').addEventListener('click', () => $('shot').click());
 $('shot').addEventListener('change', openScreenshot);
-$('done').addEventListener('click', closeScan);
+$('done').addEventListener('click', () => goHome());
+$('train').addEventListener('click', startTraining);
 $('timer').addEventListener('click', togglePause);
 $('hint').addEventListener('click', giveHint);
 $('first').addEventListener('click', pressFirst);
@@ -812,13 +896,15 @@ if (!isLocal || new URLSearchParams(location.search).has('offline')) {
   navigator.serviceWorker?.register('sw.js').catch(console.error);
 }
 
-setUpProgress();
+setUpProgress({ train: startTraining, ready: training.ready });
 drawBoard();
 try {
   [dictionary, common] = await Promise.all([loadList('enable1'), loadList('common')]);
   $('start').textContent = 'Start a 3-minute round';
   $('start').disabled = false;
   setPhase('ready');
+  drawTrainButton();
+  addEventListener('hashchange', drawTrainButton); // a restored backup may have changed it
 } catch (error) {
   console.error(error);
   $('start').textContent = "Couldn't load the word lists. Reload to try again.";

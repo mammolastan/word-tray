@@ -2,8 +2,10 @@
 import { $, el, plural, svg } from './dom.js';
 import { describePattern, findPatterns } from './patterns.js';
 import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, saveFitting, serialize, shareFound, summarize } from './progress.js';
+import { applyRounds, describeState, mergeTraining, packTraining, readTraining } from './training.js';
 
 const KEY = 'word-tray-history';
+const TRAINING_KEY = 'word-tray-training'; // see training.js
 const NUDGES_KEY = 'word-tray-nudges';
 const CHART_ROUNDS = 60; // the most recent rounds the chart has room for
 const percent = (share) => `${Math.round(share * 100)}%`;
@@ -24,6 +26,29 @@ export function loadHistory() {
 
 function saveHistory(history) {
   return saveFitting(history, (text) => localStorage.setItem(KEY, text));
+}
+
+export function loadTraining() {
+  try {
+    return readTraining(JSON.parse(localStorage.getItem(TRAINING_KEY)));
+  } catch (error) {
+    console.error(error);
+    return new Map();
+  }
+}
+
+/** Saves the training, making room by dropping detail from old rounds if it has to. */
+export function saveTraining(state) {
+  const text = JSON.stringify(packTraining(state));
+  try {
+    localStorage.setItem(TRAINING_KEY, text);
+    return true;
+  } catch {
+    return saveFitting(loadHistory(), (rounds) => {
+      localStorage.setItem(KEY, rounds);
+      localStorage.setItem(TRAINING_KEY, text);
+    });
+  }
 }
 
 let nudges = true;
@@ -136,6 +161,23 @@ function focusSection(history) {
       return el('p', { className: 'detail' }, el('strong', {}, `${title}. `), `${finding} Recent examples: ${examples}.`);
     })));
   }
+  return section;
+}
+
+let game; // what app.js lends: train() starts training, and ready() counts the words for it
+
+function trainingSection(history) {
+  const { active, learned } = describeState(applyRounds(loadTraining(), history), Date.now());
+  const ready = game.ready();
+  const section = el('section', {}, el('h2', {}, 'Training'),
+    el('p', { className: 'soft' }, 'Find words you missed again, one at a time. Each comes back after a few days, then weeks, until you find it quickly every time.'));
+  if (active || learned) section.append(el('p', {}, `${plural(active, 'word')} in training, ${learned} learned.`));
+  if (ready) {
+    const button = el('button', { type: 'button' }, `Train ${plural(ready, 'word')}`);
+    button.addEventListener('click', game.train);
+    section.append(el('div', { className: 'actions detail' }, button));
+  } else if (!active) section.append(el('p', {}, 'Play a round first. The words you miss will be ready to train.'));
+  else section.append(el('p', {}, 'Nothing more to train today.'));
   return section;
 }
 
@@ -289,14 +331,14 @@ function backupSection(history) {
   return el('section', {},
     el('h2', {}, 'Your data'),
     el('p', { className: 'soft' }, 'Your history is kept only in this browser on this device. Clearing browser data erases it. '
-      + 'Restoring a backup adds its rounds to the ones here, so you can also use it to move to another device.'),
+      + 'Restoring a backup adds its rounds and training to what is here, so you can also use it to move to another device.'),
     el('div', { className: 'actions' }, save, restore, file), status);
 }
 
 async function saveBackup(status) {
   const date = new Date();
   const stamp = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  const file = new File([serialize(loadHistory())], `word-tray-progress-${stamp}.json`, { type: 'application/json' });
+  const file = new File([serialize(loadHistory(), { training: packTraining(loadTraining()) })], `word-tray-progress-${stamp}.json`, { type: 'application/json' });
   // Apps on a phone's home screen often can't download, so use the share sheet there if it takes the file.
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
@@ -317,9 +359,11 @@ async function restoreBackup(file) {
   let message;
   try {
     const now = loadHistory();
-    const merged = mergeHistory(parseHistory(await file.text()), now);
+    const text = await file.text();
+    const merged = mergeHistory(parseHistory(text), now);
     const added = merged.length - now.length;
-    if (!saveHistory(merged)) message = "The backup couldn't be saved, because this browser isn't allowing storage.";
+    const saved = saveHistory(merged) && saveTraining(mergeTraining(readTraining(JSON.parse(text).training), loadTraining()));
+    if (!saved) message = "The backup couldn't be saved, because this browser isn't allowing storage.";
     else message = added ? `Added ${plural(added, 'round')}.` : 'Every round in that backup was already here.';
   } catch {
     message = "That file isn't a Word Tray backup. Nothing was changed.";
@@ -334,9 +378,9 @@ export function drawProgress() {
   const body = [];
   if (s.recent === null) {
     body.push(el('p', { className: 'intro' },
-      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without First letter or pausing.'), focusSection(history), nudgeSection());
+      'Play a full 3-minute round to start your record. Rounds count when you play a new board to the end without First letter or pausing.'), focusSection(history), trainingSection(history), nudgeSection());
   } else {
-    body.push(headline(s), focusSection(history), nudgeSection(), paceSection(s));
+    body.push(headline(s), focusSection(history), trainingSection(history), nudgeSection(), paceSection(s));
     if (s.trend.length > 1) body.push(trendSection(s, $('progress').clientWidth));
     body.push(lengthSection(s));
   }
@@ -359,7 +403,8 @@ function route() {
   scrollTo(0, 0);
 }
 
-export function setUpProgress() {
+export function setUpProgress(lent) {
+  game = lent;
   addEventListener('hashchange', route);
   let width = innerWidth;
   addEventListener('resize', () => {

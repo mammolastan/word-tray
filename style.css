@@ -97,7 +97,7 @@ main {
   font-weight: 700;
   line-height: 1;
 }
-[data-phase="playing"] .tile { cursor: pointer; }
+:is([data-phase="playing"], [data-phase="training"]) .tile { cursor: pointer; }
 .tile.wide { font-size: calc(40cqw / var(--cols)); }
 /* Tiles read from a screenshot are text fields, so a wrong letter can be corrected. */
 input.tile {
@@ -143,7 +143,7 @@ input.tile.empty { background: transparent; box-shadow: 0 0 0 .12em var(--well);
 /* Where the focus rests while typing with a keyboard, shown as a ring round the board. The letters stay
    outside it, so a screen reader can still read them. Touch screens don't need it. */
 .keys { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
-body:not([data-phase="playing"]) .keys { display: none; }
+body:not(:is([data-phase="playing"], [data-phase="training"])) .keys { display: none; }
 @media not (pointer: fine) { .keys { display: none; } }
 /* The result of a word, shown briefly over the board. app.js animates it. */
 .bubble {
@@ -165,8 +165,8 @@ body:not([data-phase="playing"]) .keys { display: none; }
 /* Thin in the review, so the arrows stand out from it. The polyline is a white edge under the colored lines. */
 .trace line { stroke-width: 4; stroke-linecap: round; }
 /* Slightly see-through as a whole, so the letters underneath stay readable. */
-:is([data-phase="review"], [data-phase="scan"]) .trace { opacity: .75; }
-[data-phase]:is([data-phase="review"], [data-phase="scan"]) .trace polyline { stroke: #fff; stroke-width: 7; opacity: .9; }
+:is([data-phase="review"], [data-phase="scan"], [data-phase="trained"]) .trace { opacity: .75; }
+[data-phase]:is([data-phase="review"], [data-phase="scan"], [data-phase="trained"]) .trace polyline { stroke: #fff; stroke-width: 7; opacity: .9; }
 .board { position: relative; }
 /* Steps through the words missed or found with First letter. Stacked beside the board here; one on each side of it on a phone. */
 .step { position: absolute; right: 0; width: 5.5rem; min-height: 2.75rem; padding: .25rem; }
@@ -198,7 +198,7 @@ button:disabled { cursor: default; opacity: .8; }
 .message.good { color: var(--good); }
 .message.bad { color: var(--bad); }
 /* One row during a round, so it can't push the buttons down. Only a word of 11 letters or more can be too long for it. */
-[data-phase="playing"] .message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is([data-phase="playing"], [data-phase="training"], [data-phase="trained"]) .message { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Hints and nudges, in the color of a hinted tile. There is always room for two rows of text, so that
    nothing moves when one appears. It also keeps End round apart from the hint buttons. */
 .clue {
@@ -214,7 +214,7 @@ button:disabled { cursor: default; opacity: .8; }
   line-height: 1.3;
 }
 .clue:empty { background: none; }
-body:not([data-phase="playing"]) .clue { display: none; }
+body:not(:is([data-phase="playing"], [data-phase="training"], [data-phase="trained"])) .clue { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* One row even on a narrow phone: the buttons share its width instead of wrapping. */
 .during { flex-wrap: nowrap; }
@@ -224,11 +224,19 @@ body:not([data-phase="playing"]) .clue { display: none; }
 /* Ends the board at once, so it sits apart: in its own row, below the hint line and under Hint only.
    One width for both of its labels. */
 .during #end { flex: none; width: 8rem; }
+/* Training has the same rows as a round, so the board and buttons sit where they do there. Skip is far
+   from Stop, and both are far from the clue button. */
+.training { justify-content: space-between; }
+#more { flex: 1; }
+#more[aria-disabled="true"] { cursor: default; opacity: .45; }
+:is(#stop, #skip) { flex: none; width: 8rem; padding-inline: .25rem; }
 /* The question when time runs out. It sits below the board, away from a finger tracing a word. */
 .choice { margin-top: 1.25rem; outline: none; }
 .choice p { margin-bottom: .75rem; font-size: 1.125rem; font-weight: 600; }
 .choice button { flex: 1; }
 
+body:not(:is([data-phase="training"], [data-phase="trained"])) .actions.training,
+:is([data-phase="training"], [data-phase="trained"]) :is(.cover, .before, .during, .after, .scanned, .score),
 [data-phase="loading"] :is(.actions, .score),
 [data-phase="ready"] :is(.during, .after, .scanned, .score),
 [data-phase="playing"] :is(.cover, .before, .after, .scanned),
@@ -239,6 +247,7 @@ body:not([data-phase="playing"]) .clue { display: none; }
 .words h2 { font-size: 1.25rem; line-height: 1.25; }
 .words .summary { font-size: 1.125rem; margin-bottom: .5rem; }
 .words :is(.result, .scan-summary) { margin-bottom: 1.75rem; }
+.words .train { margin-bottom: 1.75rem; }
 .group { margin-bottom: 2rem; }
 .row { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem; padding-top: .75rem; }
 .row > span { color: var(--soft); padding-top: .25rem; font-size: .9375rem; }

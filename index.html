@@ -48,8 +48,9 @@
       </div>
 
       <div class="actions before">
-        <button id="scan">Solve a screenshot</button>
+        <button id="train">Train</button>
         <a class="button" href="#progress">Progress</a>
+        <button id="scan">Solve a screenshot</button>
       </div>
       <div class="actions scanned">
         <button class="primary" id="rescan">Another screenshot</button>
@@ -57,8 +58,10 @@
       </div>
       <input type="file" id="shot" accept="image/*" hidden>
       <div class="actions during"><button id="hint">Hint</button><button id="first">First letter</button></div>
+      <div class="actions training"><button id="more">Clue</button></div>
       <p class="clue" id="clue" role="status"></p>
       <div class="actions during"><button id="end">End round</button></div>
+      <div class="actions training"><button id="stop">Stop</button><button id="skip">Skip word</button></div>
       <div class="actions after">
         <button class="primary" id="new">New board</button>
         <button id="again">Replay</button>
