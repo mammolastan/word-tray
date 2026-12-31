@@ -3,6 +3,7 @@
 // The measure is the share of a board's everyday words that were found. Scores can't be
 // compared between rounds, because some boards hold several times as many words as others.
 
+import { checkDetail } from './detail.js';
 import { plural } from './dom.js';
 import { SIZE } from './game.js';
 
@@ -22,8 +23,10 @@ export const LENGTHS = ['3', '4', '5', '6+'];
  * `nudges` is there for looking at whether they help. Each is [kind, when it came, how long until
  * the next new word], in seconds, with null for no word after it. The list is empty if nudges were on
  * but none came, and absent if they were off or the round is older than they are.
+ * `detail` is every word tried, hint seen and pause, for looking at patterns later. Its format is at the
+ * top of detail.js. Older rounds don't have it, and it goes first when storage runs short.
  */
-export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted, common, finished, paused, replay, nudges }) {
+export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted, common, finished, paused, replay, nudges, detail }) {
   if (!found.length) return null;
   const practice = [];
   if (replay) practice.push('replay');
@@ -41,6 +44,7 @@ export function makeRound({ at, elapsed, board, words, found, foundTimes, hinted
     ...(practice.length ? {} : { pace: countByMinute(foundTimes) }),
     ...(board ? { board: [...board] } : {}),
     ...(nudges ? { nudges: nudges.map((nudge) => describeNudge(nudge, foundTimes)) } : {}),
+    ...(detail ? { detail: structuredClone(detail) } : {}),
   };
 }
 
@@ -163,11 +167,13 @@ function readRound(raw) {
   const boardOk = Array.isArray(raw.board) && raw.board.length === SIZE * SIZE
     && raw.board.every((tile) => typeof tile === 'string' && /^([a-pr-z]|qu)$/.test(tile));
   const nudgesOk = Array.isArray(raw.nudges) && raw.nudges.every(isNudge);
+  const detail = checkDetail(raw.detail);
   return {
     ...round,
     ...(paceOk ? { pace: raw.pace } : {}),
     ...(boardOk ? { board: raw.board } : {}),
     ...(nudgesOk ? { nudges: raw.nudges } : {}),
+    ...(detail ? { detail } : {}),
   };
 }
 
@@ -180,7 +186,56 @@ export function parseHistory(text) {
   return mergeHistory(data.rounds.map(readRound).filter(Boolean), []);
 }
 
-/** Joins two histories. Rounds are told apart by when they started. */
+/**
+ * Joins two histories. Rounds are told apart by when they started. For one in both, `b` is kept, with
+ * the detail from `a` if it has none of its own.
+ */
 export function mergeHistory(a, b) {
-  return [...new Map([...a, ...b].map((round) => [round.at, round])).values()].sort((x, y) => x.at - y.at);
+  const rounds = new Map();
+  for (const round of [...a, ...b]) {
+    const detail = round.detail ?? rounds.get(round.at)?.detail;
+    rounds.set(round.at, detail ? { ...round, detail } : round);
+  }
+  return [...rounds.values()].sort((x, y) => x.at - y.at);
+}
+
+// The most characters to save while there is detail to drop. Browsers allow about 5 million for
+// everything on the same address, which other games may share.
+export const ROOM = 3_500_000;
+
+/**
+ * Saves a history, oldest round first, with `write`, which throws if there is no room. If it is too
+ * long or doesn't fit, the oldest rounds lose their detail, and nothing else, until it does. Returns
+ * whether it was saved.
+ */
+export function saveFitting(history, write, room = ROOM) {
+  const sizes = history.map(({ detail }) => (detail ? JSON.stringify({ detail }).length - 1 : 0)); // with its comma, without the braces
+  const total = sum(sizes);
+  let bare = 0; // how many of the oldest rounds go without
+  const drop = (size) => {
+    for (let freed = 0; freed < size && bare < sizes.length; bare++) freed += sizes[bare];
+  };
+  const text = () => serialize(history.map((round, i) => {
+    if (i >= bare || !round.detail) return round;
+    const { detail, ...rest } = round;
+    return rest;
+  }));
+  let next = text();
+  if (next.length > room) {
+    drop(next.length - room);
+    next = text();
+  }
+  for (;;) {
+    try {
+      write(next);
+      return true;
+    } catch (error) {
+      if (!sum(sizes.slice(bare))) {
+        console.error(error); // storage is full or blocked, for example in private browsing
+        return false;
+      }
+      drop(total / 8); // enough at a time that a full history doesn't take long
+      next = text();
+    }
+  }
 }

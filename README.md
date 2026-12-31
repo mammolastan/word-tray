@@ -45,8 +45,17 @@ the same length on the same boards, with recent examples, a habit to try and whe
 improving. It looks for longer forms of words you found (tend, tender), rearrangements of them
 (eat, tea), endings, letter groups such as sh and ea, and starting letters. It needs 10 counted
 rounds, uses the last 60, and says so when nothing stands out. Any other clear patterns are under
-Show other patterns. Each round's board is saved too, for looking at path shapes later, and so are
-the nudges that came by themselves in the 3 minutes, for looking at whether they help.
+Show other patterns.
+
+More is saved about the 3 minutes of each round, for looking at patterns in how you play later:
+
+- the board
+- each word you entered or gave up on: its tiles in order, when you began and ended it, whether you
+  dragged, tapped or typed it, and how it ended
+- the hints and nudges you saw, and when
+- when you paused, and for how long
+
+None of it is shown yet. Like the rest, it stays in your browser and is part of a backup.
 
 Solve a screenshot reads the board from a picture of a word game and lists its words. The
 picture is read on the device and never uploaded. It handles grids of 2 to 10 rows and columns
@@ -72,6 +81,7 @@ A test fails if it was forgotten. An update shows the second time the game is op
 - `src/patterns.js`: finds what to work on, and words it
 - `src/nudges.js`: notices when the player is stuck, and words the nudges
 - `src/progress.js`: what counts as progress, and the backup format
+- `src/detail.js`: records each word tried, hint and pause, and the format they are saved in
 - `src/progress-view.js`: the Progress page and saving in the browser
 - `sw.js`: the offline copy
 - `server.js`: serves the files on this computer only
@@ -102,6 +112,42 @@ Simulated players on 150 rolled boards got this many in a round:
 | Words tried for, a minute | 2 | 3 | 4 | 6 | 8 | 10 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Nudges, on average | 4.9 | 4.0 | 3.1 | 1.8 | 1.1 | 0.7 | 0.5 |
+
+## What a round saves
+
+`makeRound` in `src/progress.js` describes a saved round. Its `detail`, described at the top of
+`src/detail.js`, looks like this:
+
+    {
+      "tries": "123+18dn:0459 300+25kx=zebra",
+      "clues": [["hint", 200, "start:s"], ["first", 412, "crate", 3], ["nudge", 700, "area:top row"]],
+      "pauses": [[600, 85]]
+    }
+
+Times are in tenths of a second from the start of the round, paused time included. The first try began
+at 12.3 seconds, took 1.8, was dragged (d) and was a new word (n), on tiles 0, 4, 5 and 9, counted row
+by row from 0 to f. The second was typed (k) and can't be traced (x), so it has letters and no tiles.
+For typed words the game chooses the tiles, so leave them out when looking at directions. `readTries`
+turns the string into objects.
+
+| How | | Result | |
+| --- | --- | --- | --- |
+| d | dragged | n | new word |
+| t | tapped | r | already found |
+| k | typed, even in part | w | not in the word list |
+| | | s | too short |
+| | | x | can't be traced |
+| | | g | given up |
+| | | u | still being entered when the round ended |
+
+A word is given up when it is cleared, taken back to nothing, or dropped for another word or a First
+letter hint. It is saved as it was at its longest. Single tiles don't count. A First letter hint has the
+number of tiles shown in the end.
+
+A simulated round of 25 tries takes about 950 characters, 470 of them detail, and one of 60 about 1,500.
+A year of 5 rounds a day is 1.7 to 2.7 million characters. Browsers allow about 5 million, shared with
+other pages on the same address, so past 3.5 million, or whenever a save doesn't fit, the oldest rounds
+lose their detail and nothing else. Rounds saved before detail was added don't have it.
 
 ## How a focus is chosen
 

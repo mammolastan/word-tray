@@ -1,7 +1,7 @@
 // The Progress page, the line shown after a round, and saving history in this browser.
 import { $, el, plural, svg } from './dom.js';
 import { describePattern, findPatterns } from './patterns.js';
-import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, serialize, shareFound, summarize } from './progress.js';
+import { WINDOW, averagePace, isCounted, mergeHistory, parseHistory, saveFitting, serialize, shareFound, summarize } from './progress.js';
 
 const KEY = 'word-tray-history';
 const NUDGES_KEY = 'word-tray-nudges';
@@ -23,13 +23,7 @@ export function loadHistory() {
 }
 
 function saveHistory(history) {
-  try {
-    localStorage.setItem(KEY, serialize(history));
-    return true;
-  } catch (error) {
-    console.error(error); // storage is full or blocked, for example in private browsing
-    return false;
-  }
+  return saveFitting(history, (text) => localStorage.setItem(KEY, text));
 }
 
 let nudges = true;

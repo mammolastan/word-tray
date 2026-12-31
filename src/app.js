@@ -1,6 +1,7 @@
 import {
   MIN_LENGTH, SIZE, areAdjacent, canShowMore, checkWord, describeHint, findPath, findTyped, fitsHint, parseWordList, pickHint, reviewGroups, rollBoard, scoreWord, solve, stepTo, totalScore, wordFromPath,
 } from './game.js';
+import { recordDetail } from './detail.js';
 import { $, el, plural, svg } from './dom.js';
 import { pickNudge, pickWrittenHint, watchPlayer } from './nudges.js';
 import { findPatterns } from './patterns.js';
@@ -45,6 +46,7 @@ let watcher; // its interval, which goes on in extra time
 let nudges = []; // those given this round, and when, in milliseconds from the start
 let given = []; // the nudges and the written hints this round, in order
 let used = new Set(); // tiles of every word entered this round
+let log = null; // records what the player does in the 3 minutes
 let focus = null; // the kind of word to work on
 let drag = null;
 let wakeLock = null;
@@ -152,9 +154,11 @@ function showDirection() {
   }));
 }
 
-function selectTiles(next) {
+/** Changes the word being entered. `step` says how, for the record. */
+function selectTiles(next, { at = Date.now(), ...step } = {}) {
   showPath(next);
   entry = wordFromPath(board, path);
+  log?.entering(entry, path, at, step);
 }
 
 /**
@@ -265,6 +269,7 @@ function startRound(nextBoard, isReplay = false) {
   clearInterval(ticker);
   ticker = setInterval(tick, 200);
   watch = watchPlayer(startedAt);
+  log = recordDetail(startedAt, board);
   clearInterval(watcher);
   watcher = setInterval(nudge, 500);
   tick();
@@ -279,10 +284,12 @@ function togglePause() {
   if (phase() !== 'playing') return;
   if (pausedWith === null) {
     pausedWith = endsAt - Date.now();
+    log.paused(Date.now());
     everPaused = true;
     say('Timer paused. You can keep playing.');
   } else {
     endsAt = Date.now() + pausedWith;
+    log.resumed(Date.now());
     pausedWith = null;
     say('Timer running.');
   }
@@ -320,6 +327,7 @@ function giveHint({ timeStamp }) {
     return;
   }
   given.push(next);
+  log.clue('hint', next.key, Date.now());
   watch.nudged(Date.now()); // so that a nudge doesn't replace it right away
   sayClue(next.text);
 }
@@ -332,6 +340,7 @@ function giveFirst() {
   }
   selectTiles([]);
   showHint(word, 1);
+  log.clue('first', word, Date.now(), 1);
   hinted.add(word);
   lastHint = word;
   flashTiles(findPath(board, word).slice(0, 1), 'hint');
@@ -358,6 +367,7 @@ function pressFirst({ timeStamp }) {
 /** Adds the next tile to a First letter hint. Any word being entered is left alone. */
 function showMore() {
   showHint(hint, hintShown + 1);
+  log.showing(hintShown);
   flashTiles([findPath(board, hint)[hintShown - 1]], 'hint');
 }
 
@@ -389,6 +399,7 @@ function nudge() {
   }
   given.push(next);
   nudges.push({ kind: next.kind, key: next.key, at: now - startedAt });
+  log.clue('nudge', next.key, now);
   watch.nudged(now);
   sayClue(next.text);
 }
@@ -412,6 +423,7 @@ function stopTimer(text) {
 const record = (finished) => recordRound(makeRound({
   at: startedAt, elapsed: Date.now() - startedAt, board, words: allWords, found, foundTimes, hinted, common, finished,
   paused: everPaused, replay, nudges: nudgesOn() || nudges.length ? nudges : undefined,
+  detail: log.finish(Date.now()),
 }));
 
 /**
@@ -454,6 +466,7 @@ function endRound() {
   stopTimer(timed ? "Time's up." : 'Round over');
   $('timer').classList.remove('over');
   drag = null;
+  log.finish(Date.now()); // before the word being entered is cleared, which isn't giving it up
   showHint(null);
   selectTiles([]);
   setPhase('review');
@@ -491,6 +504,7 @@ function submit() {
   const name = word.toUpperCase();
   const tiles = path;
   tiles.forEach((i) => used.add(i));
+  log.entered(result, Date.now());
   if (result === 'ok') {
     watch.restart(Date.now());
     found.push(word);
@@ -674,6 +688,7 @@ function typeWord(word) {
   entry = word;
   const tiles = findTyped(board, word);
   showPath(tiles);
+  log.entering(word, path, Date.now(), { how: 'type' });
   // Without this, a board with no tiles lit would look as if the letters were gone.
   const shown = $('message').textContent === NO_PATH;
   if (word && !tiles) { if (!shown) say(NO_PATH, 'bad'); } else if (shown) say('');
@@ -722,7 +737,7 @@ grid.addEventListener('pointerdown', (event) => {
   const tile = tileAt(event, false);
   if (tile === null) return;
   grid.setPointerCapture(event.pointerId);
-  drag = { start: tile, before: path, moved: false };
+  drag = { start: tile, before: path, moved: false, at: Date.now() };
   say('');
 });
 
@@ -736,18 +751,18 @@ grid.addEventListener('pointermove', (event) => {
     if (!drag.moved) {
       if (tile === drag.start || !areAdjacent(tile, drag.start)) continue;
       drag.moved = true;
-      selectTiles([drag.start, tile]);
+      selectTiles([drag.start, tile], { how: 'drag', fresh: true, at: drag.at });
     } else if (tile === path.at(-2)) {
-      selectTiles(path.slice(0, -1)); // dragging back undoes
+      selectTiles(path.slice(0, -1), { how: 'drag' }); // dragging back undoes
     } else if (!path.includes(tile) && areAdjacent(tile, path.at(-1))) {
-      selectTiles([...path, tile]);
+      selectTiles([...path, tile], { how: 'drag' });
     }
   }
 });
 
 grid.addEventListener('pointerup', () => {
   if (!drag) return;
-  const { start, before, moved } = drag;
+  const { start, before, moved, at } = drag;
   drag = null;
   if (moved) {
     if (path.length > 1) submit();
@@ -756,11 +771,11 @@ grid.addEventListener('pointerup', () => {
     if (before.length > 1) submit(); // tapping the last tile again enters the word
     else selectTiles([]);
   } else if (before.includes(start)) {
-    selectTiles(before.slice(0, before.indexOf(start) + 1));
+    selectTiles(before.slice(0, before.indexOf(start) + 1), { how: 'tap' });
   } else if (before.length && areAdjacent(start, before.at(-1))) {
-    selectTiles([...before, start]);
+    selectTiles([...before, start], { how: 'tap' });
   } else {
-    selectTiles([start]);
+    selectTiles([start], { how: 'tap', fresh: true, at });
   }
 });
 
